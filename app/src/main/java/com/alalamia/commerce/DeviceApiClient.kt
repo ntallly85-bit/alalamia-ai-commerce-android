@@ -1,0 +1,42 @@
+package com.alalamia.commerce
+
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+class DeviceApiClient(private val connectionManager: ConnectionManager) {
+    fun register(endpoint: ConnectionManager.Endpoint, deviceUuid: String, deviceName: String, appVersion: String, osVersion: String): JSONObject {
+        return request(endpoint, "/api/v1/android/devices/register", "POST", JSONObject()
+            .put("deviceUuid", deviceUuid)
+            .put("deviceName", deviceName)
+            .put("appVersion", appVersion)
+            .put("osVersion", osVersion))
+    }
+
+    fun authenticate(endpoint: ConnectionManager.Endpoint, deviceUuid: String, credential: String): JSONObject {
+        return request(endpoint, "/api/v1/android/devices/authenticate", "POST", JSONObject()
+            .put("deviceUuid", deviceUuid)
+            .put("credential", credential))
+    }
+
+    fun heartbeat(endpoint: ConnectionManager.Endpoint, sessionToken: String, appVersion: String, osVersion: String): JSONObject {
+        return request(endpoint, "/api/v1/android/devices/heartbeat", "POST", JSONObject()
+            .put("appVersion", appVersion)
+            .put("osVersion", osVersion), sessionToken)
+    }
+
+    private fun request(endpoint: ConnectionManager.Endpoint, path: String, method: String, body: JSONObject, token: String? = null): JSONObject {
+        val connection = URL(endpoint.baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
+        connection.connectTimeout = 5000
+        connection.readTimeout = 5000
+        connection.requestMethod = method
+        connection.setRequestProperty("Content-Type", "application/json")
+        token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        connection.doOutput = true
+        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+        if (connection.responseCode !in 200..299) error("Backend request failed: ${connection.responseCode}")
+        return JSONObject(response)
+    }
+}
