@@ -15,19 +15,27 @@ class CredentialStore(context: Context) {
     private val alias = "alalamia_device_credential_v1"
 
     fun save(credential: String) {
-        require(credential.isNotBlank())
+        saveSlot("credential", credential)
+    }
+
+    fun saveSlot(slot: String, value: String) {
+        require(value.isNotBlank())
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        val encrypted = cipher.doFinal(credential.toByteArray(StandardCharsets.UTF_8))
+        val encrypted = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
         preferences.edit()
-            .putString("ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("${slot}_ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString("${slot}_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .apply()
     }
 
     fun read(): String? {
-        val ciphertext = preferences.getString("ciphertext", null) ?: return null
-        val iv = preferences.getString("iv", null) ?: return null
+        return readSlot("credential")
+    }
+
+    fun readSlot(slot: String): String? {
+        val ciphertext = preferences.getString("${slot}_ciphertext", null) ?: return null
+        val iv = preferences.getString("${slot}_iv", null) ?: return null
         return runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
@@ -41,6 +49,10 @@ class CredentialStore(context: Context) {
 
     fun clear() {
         preferences.edit().clear().apply()
+    }
+
+    fun clearSlot(slot: String) {
+        preferences.edit().remove("${slot}_ciphertext").remove("${slot}_iv").apply()
     }
 
     private fun key(): SecretKey {

@@ -25,6 +25,10 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
             .put("osVersion", osVersion), sessionToken)
     }
 
+    fun uploadData(endpoint: ConnectionManager.Endpoint, sessionToken: String, payload: JSONObject): JSONObject {
+        return request(endpoint, "/api/v1/android/data/batch", "POST", payload, sessionToken)
+    }
+
     /** Optional FCM integration: registers a provider token only; it never sends notifications. */
     fun registerFcmToken(endpoint: ConnectionManager.Endpoint, sessionToken: String, fcmToken: String): JSONObject {
         require(fcmToken.isNotBlank())
