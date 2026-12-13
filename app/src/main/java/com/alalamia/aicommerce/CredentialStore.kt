@@ -1,4 +1,4 @@
-package com.alalamia.commerce
+package com.alalamia.aicommerce
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec

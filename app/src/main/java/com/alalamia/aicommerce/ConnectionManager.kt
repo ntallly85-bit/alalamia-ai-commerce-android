@@ -1,4 +1,4 @@
-package com.alalamia.commerce
+package com.alalamia.aicommerce
 
 import java.net.HttpURLConnection
 import java.net.URI

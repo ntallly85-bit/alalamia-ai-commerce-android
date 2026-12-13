@@ -1,4 +1,4 @@
-package com.alalamia.commerce
+package com.alalamia.aicommerce
 
 import org.json.JSONObject
 import java.net.HttpURLConnection

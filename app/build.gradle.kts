@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.alalamia.commerce"
+    namespace = "com.alalamia.aicommerce"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.alalamia.commerce"
+        applicationId = "com.alalamia.aicommerce"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
