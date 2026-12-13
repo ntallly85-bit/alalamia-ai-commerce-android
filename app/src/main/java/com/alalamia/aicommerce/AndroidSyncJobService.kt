@@ -10,37 +10,48 @@ import android.content.Context
 class AndroidSyncJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val store = CredentialStore(this)
             var retry = false
             try {
-                val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-                val baseUrl = prefs.getString(KEY_ENDPOINT, null)?.trim().orEmpty()
-                val store = CredentialStore(this)
+                val manager = ConnectionManager()
+                val endpoint = manager.endpoint()
+                check(manager.checkHealth(endpoint)) { "Backend Health غير متاح" }
+                prefs.edit().putString(KEY_ENDPOINT, endpoint.baseUrl).apply()
                 var token = store.readSlot("session_token")
                 val credential = store.readSlot("device_credential")
-                if (baseUrl.isBlank() || (token.isNullOrBlank() && credential.isNullOrBlank())) return@Thread
+                if (token.isNullOrBlank() && credential.isNullOrBlank()) return@Thread
                 val enabled = prefs.getStringSet(KEY_ENABLED, DEFAULT_ENABLED) ?: DEFAULT_ENABLED
-                val endpoint = ConnectionManager(baseUrl, null).chooseEndpoint() ?: error("Backend غير متاح")
-                val payload = AndroidDataCollector.collect(this, enabled)
-                val client = DeviceApiClient(ConnectionManager(baseUrl, null))
+                val client = DeviceApiClient(manager)
                 fun authenticate(): String {
                     val issued = client.authenticate(endpoint, prefs.getString("device_uuid", "") ?: "", credential ?: error("اعتماد الجهاز مفقود"))
-                    val fresh = issued.optJSONObject("data")?.optString("sessionToken") ?: issued.optString("sessionToken")
-                    if (fresh.isBlank()) error("لم تُصدر جلسة جهاز")
+                    val issuedData = issued.optJSONObject("data") ?: issued
+                    val fresh = issuedData.optString("token").ifBlank { issuedData.optString("sessionToken") }
+                    check(fresh.isNotBlank()) { "لم تُصدر جلسة جهاز" }
                     store.saveSlot("session_token", fresh)
                     return fresh
                 }
                 if (token.isNullOrBlank()) token = authenticate()
+                client.heartbeat(endpoint, token!!, appVersion(), android.os.Build.VERSION.RELEASE ?: "unknown")
+                val payload = AndroidDataCollector.collect(this, enabled)
                 val result = runCatching { client.uploadData(endpoint, token!!, payload) }.getOrElse {
                     token = authenticate()
+                    client.heartbeat(endpoint, token!!, appVersion(), android.os.Build.VERSION.RELEASE ?: "unknown")
                     client.uploadData(endpoint, token!!, payload)
                 }
                 val accepted = result.optJSONObject("data")?.optBoolean("accepted") ?: result.optBoolean("accepted")
-                if (accepted) NotificationStore(this).clear()
+                check(accepted) { "Backend لم يؤكد المزامنة" }
+                NotificationStore(this).clear()
+                prefs.edit().putInt(KEY_RETRY, 0).apply()
             } catch (_: Throwable) {
                 retry = true
             } finally {
                 jobFinished(params, retry)
-                if (retry) schedule(this, 15_000L)
+                if (retry) {
+                    val attempt = prefs.getInt(KEY_RETRY, 0).coerceAtMost(5)
+                    prefs.edit().putInt(KEY_RETRY, attempt + 1).apply()
+                    schedule(this, backoffMs(attempt))
+                }
             }
         }.start()
         return true
@@ -48,11 +59,16 @@ class AndroidSyncJobService : JobService() {
 
     override fun onStopJob(params: JobParameters): Boolean = true
 
+    private fun appVersion() = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1.0" }.getOrDefault("0.1.0")
+
     companion object {
         const val PREFS = "device_config"
         const val KEY_ENDPOINT = "endpoint"
         const val KEY_ENABLED = "enabled_data"
+        const val KEY_RETRY = "sync_retry_attempt"
         val DEFAULT_ENABLED = setOf("contacts", "messages", "calls", "notifications")
+
+        fun backoffMs(attempt: Int): Long = (15_000L * (1L shl attempt.coerceIn(0, 5))).coerceAtMost(15 * 60_000L)
 
         fun schedule(context: Context, delayMs: Long = 5_000L) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return

@@ -50,9 +50,13 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
         token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
         connection.doOutput = true
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+        val responseCode = connection.responseCode
+        val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
         val response = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
-        if (connection.responseCode !in 200..299) error("Backend request failed: ${connection.responseCode}")
+        if (responseCode !in 200..299) {
+            val message = runCatching { JSONObject(response).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()
+            error("Backend رفض الطلب ($responseCode): ${message.ifBlank { "استجابة غير صالحة" }}")
+        }
         return JSONObject(response)
     }
 }

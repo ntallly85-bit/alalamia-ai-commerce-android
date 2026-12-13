@@ -21,7 +21,6 @@ class MainActivity : Activity() {
     private lateinit var notificationButton: Button
     private lateinit var sync: TextView
     private val prefs by lazy { getSharedPreferences(AndroidSyncJobService.PREFS, MODE_PRIVATE) }
-    private var endpoint: ConnectionManager.Endpoint? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,7 +35,7 @@ class MainActivity : Activity() {
         fun text(value: String, size: Float = 16f) = TextView(this).apply { text = value; textSize = size; setPadding(0, 12, 0, 12) }
         root.addView(text("العالمية AI Commerce", 24f))
         root.addView(text("مزامنة الهاتف الآمنة", 16f))
-        connection = text("الاتصال: جاري الاتصال…")
+        connection = text("الاتصال: جاري فحص Backend…")
         permissions = text("")
         sync = text("المزامنة: لم تبدأ بعد")
         root.addView(connection)
@@ -46,8 +45,8 @@ class MainActivity : Activity() {
         notificationButton = Button(this).apply { text = "فتح إعداد إشعارات التطبيقات"; setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
         root.addView(notificationButton, match())
         root.addView(Button(this).apply { text = "إعادة الاتصال"; setOnClickListener { bootstrap() } }, match())
-        root.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.schedule(this@MainActivity, 0L); sync.text = "المزامنة: تمت الجدولة عند توفر الشبكة" } }, match())
-        status = text("الحالة: يكتشف خدمة Windows تلقائيًا…", 14f)
+        root.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.schedule(this@MainActivity, 0L); sync.text = "المزامنة: تمت الجدولة بعد الاتصال" } }, match())
+        status = text("الحالة: جاري الاتصال بعنوان Backend الثابت…", 14f)
         root.addView(status)
         refreshPermissions()
         return ScrollView(this).apply { addView(root) }
@@ -56,36 +55,46 @@ class MainActivity : Activity() {
     private fun match() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 }
 
     private fun bootstrap() {
-        status.text = "الحالة: جارٍ اكتشاف خدمة العالمية…"
-        connection.text = "الاتصال: جاري الاتصال…"
+        status.text = "الحالة: فحص Backend وتسجيل الجهاز…"
+        connection.text = "الاتصال: جاري فحص ${BackendConfig.baseUrl}"
         Thread {
             runCatching {
-                val manager = ConnectionManager(null, null)
-                val found = manager.discover() ?: error("لم يتم العثور على لوحة Windows داخل الشبكة")
-                endpoint = found
-                prefs.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, found.baseUrl).apply()
+                val manager = ConnectionManager()
+                val endpoint = manager.endpoint()
+                check(manager.checkHealth(endpoint)) { "فشل فحص Health على ${BackendConfig.baseUrl}${BackendConfig.healthPath}" }
+                runOnUiThread { connection.text = "الاتصال: Backend متصل\nالعنوان: ${endpoint.baseUrl}" }
+
                 val client = DeviceApiClient(manager)
-                val registration = client.register(found, deviceUuid(), "${Build.MANUFACTURER} ${Build.MODEL}".trim(), versionName(), Build.VERSION.RELEASE ?: "unknown")
+                val registration = client.register(endpoint, deviceUuid(), "${Build.MANUFACTURER} ${Build.MODEL}".trim(), versionName(), Build.VERSION.RELEASE ?: "unknown")
                 val data = registration.optJSONObject("data") ?: registration
                 val device = data.optJSONObject("device")
                 val credential = data.optString("credential")
                 if (credential.isNotBlank()) CredentialStore(this).saveSlot("device_credential", credential)
                 val savedCredential = CredentialStore(this).readSlot("device_credential")
-                if (!savedCredential.isNullOrBlank() && device?.optString("approvalStatus") == "approved") {
-                    val auth = client.authenticate(found, deviceUuid(), savedCredential)
-                    val token = (auth.optJSONObject("data") ?: auth).optString("sessionToken")
-                    if (token.isNotBlank()) CredentialStore(this).saveSlot("session_token", token)
+                val approval = device?.optString("approvalStatus").orEmpty()
+                if (!savedCredential.isNullOrBlank() && approval == "approved") {
+                    val auth = client.authenticate(endpoint, deviceUuid(), savedCredential)
+                    val authData = auth.optJSONObject("data") ?: auth
+                    val token = authData.optString("token").ifBlank { authData.optString("sessionToken") }
+                    check(token.isNotBlank()) { "Backend لم يُصدر جلسة جهاز" }
+                    CredentialStore(this).saveSlot("session_token", token)
+                    prefs.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, endpoint.baseUrl).apply()
                     AndroidSyncJobService.schedule(this, 0L)
-                }
-                runOnUiThread {
-                    connection.text = "الاتصال: متصل\nآخر اتصال ناجح: الآن"
-                    status.text = if (device?.optString("approvalStatus") == "approved") "الحالة: الجهاز مسجل ومصرح تلقائيًا" else "الحالة: الجهاز مسجل وينتظر سياسة اعتماد المدير"
-                    sync.text = "المزامنة: ستبدأ تلقائيًا بعد توفر الأذونات والاعتماد"
+                    runOnUiThread {
+                        status.text = "الحالة: الجهاز مصادق ومتصل فعليًا"
+                        sync.text = "المزامنة: بدأت بعد نجاح المصادقة"
+                    }
+                } else {
+                    runOnUiThread {
+                        status.text = if (approval == "pending") "الحالة: الجهاز مسجل وينتظر اعتماد المدير" else "الحالة: الجهاز غير معتمد"
+                        sync.text = "المزامنة: متوقفة حتى نجاح مصادقة الجهاز"
+                    }
                 }
             }.onFailure { error ->
                 runOnUiThread {
                     connection.text = "الاتصال: غير متصل"
-                    status.text = "الحالة: ${error.message ?: "تعذر اكتشاف الخدمة"}"
+                    status.text = "الحالة: ${error.message ?: "فشل الاتصال الحقيقي"}"
+                    sync.text = "المزامنة: مؤجلة حتى عودة الاتصال"
                 }
             }
         }.start()
