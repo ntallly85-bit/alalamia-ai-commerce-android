@@ -3,7 +3,7 @@
 هذه نسخة مرجعية متزامنة مع `INTEGRATION_CONTRACT.md` في مستودع Windows.
 
 **الإصدار:** 0.1-draft  
-**الحالة:** مرجع متزامن مع Windows؛ التسجيل الأولي وإدارة الأجهزة ومصادقة الجهاز وHeartbeat منفذة في Backend، بينما تطبيق Android الفعلي والمزامنة والعناوين المعتمدة لم تُنفذ بعد.
+**الحالة:** مرجع متزامن مع Windows؛ التسجيل الأولي وإدارة الأجهزة ومصادقة الجهاز وHeartbeat ومزامنة القراءة فقط منفذة في Backend، بينما تطبيق Android الفعلي والعناوين المعتمدة لم تُنفذ بعد.
 
 ## القواعد الأساسية
 
@@ -25,11 +25,13 @@
 - `POST /api/android/devices/{id}/approve` — إصدار اعتماد مستقل مرة واحدة.
 - `POST /api/android/devices/{id}/disable` و`enable` و`revoke` — للإدارة.
 
-مسارات المرحلة الثانية المنفذة: `authenticate`, `renew`, و`logout`. ومسار المرحلة الثالثة المنفذ: `heartbeat`. المسارات المتبقية: `sync`, و`sync/ack`.
+مسارات المرحلة الثانية المنفذة: `authenticate`, `renew`, و`logout`. ومسارا المرحلتين الثالثة والسادسة المنفذان: `heartbeat`, `sync`, و`sync/ack`.
 
 يرسل Android heartbeat بجلسة الجهاز إلى `POST /api/v1/android/devices/heartbeat`، ويمكنه إرسال `appVersion` و`osVersion`. يحدّث Backend `last_seen_at` ويحد التكرار دون إنشاء جلسات أو سجلات زائدة.
 
 إعدادات الاتصال المحلية والخارجية ما زالت `null` عمدًا. يجب اعتماد عنوان Windows القابل للوصول من الهاتف، ثم فحص `/health`، واستخدام HTTPS خارجي فقط قبل تنفيذ Connection Manager أو بناء APK.
+
+المزامنة تبدأ بـ snapshot مقسم باستخدام cursor، ثم تعيد سجل تغييرات تدريجيًا. يجب على تطبيق Android حفظ cursor محليًا وعدم اعتباره مستلمًا نهائيًا قبل نجاح `sync/ack`.
 
 لن يبدأ تنفيذ Connection Manager أو بناء APK قابل للاستخدام قبل اعتماد العناوين وسياسة تسجيل الجهاز وتنفيذ مصادقة الجهاز في Windows.
 
