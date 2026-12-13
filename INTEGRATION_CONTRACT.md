@@ -3,7 +3,7 @@
 هذه نسخة مرجعية متزامنة مع `INTEGRATION_CONTRACT.md` في مستودع Windows.
 
 **الإصدار:** 0.1-draft  
-**الحالة:** مرجع أولي للتنفيذ — لا يُعد تسجيل أجهزة Android أو Backend خارجي متاحًا بعد.
+**الحالة:** مرجع أولي للتنفيذ — التسجيل الأولي وإدارة الأجهزة متاحان، بينما مصادقة الجهاز والمزامنة وBackend الخارجي لم تُنفذ بعد.
 
 ## القواعد الأساسية
 
@@ -16,19 +16,18 @@
 
 ## الحالة الحالية
 
-واجهات Windows الحالية تستخدم `Authorization: Bearer <session-token>` المرتبط بموظفي Windows. لا توجد حاليًا API لتسجيل Android أو إصدار اعتماد جهاز أو مزامنة Android.
+واجهات Windows الحالية تستخدم `Authorization: Bearer <session-token>` المرتبط بموظفي Windows. نُفذت المرحلة الأولى من Device Manager: تسجيل أولي بحالة انتظار الموافقة ومسارات إدارة الأجهزة في Dashboard. لا توجد بعد مصادقة جهاز مكتملة أو مزامنة Android.
 
-واجهات الأجهزة المخططة، وليست منفذة بعد:
+المسارات المنفذة في المرحلة الأولى:
 
-- `POST /api/v1/android/devices/register`
-- `POST /api/v1/android/devices/{id}/renew`
-- `GET /api/v1/android/devices/{id}`
-- `POST /api/v1/android/devices/{id}/heartbeat`
-- `POST /api/v1/android/devices/{id}/revoke`
-- `GET /api/v1/android/sync`
-- `POST /api/v1/android/sync/ack`
+- `POST /api/v1/android/devices/register` — تسجيل عام بحالة `pending` دون اعتماد.
+- `GET /api/android/devices` و`GET /api/android/devices/{id}` — للإدارة.
+- `POST /api/android/devices/{id}/approve` — إصدار اعتماد مستقل مرة واحدة.
+- `POST /api/android/devices/{id}/disable` و`enable` و`revoke` — للإدارة.
 
-لن يبدأ تنفيذ الاتصال التلقائي أو بناء APK قابل للاستخدام قبل اعتماد العناوين وسياسة تسجيل الجهاز وتنفيذ الطرف المقابل في Windows.
+المسارات المخططة: `renew`, `heartbeat`, `sync`, و`sync/ack`.
+
+لن يبدأ تنفيذ Connection Manager أو بناء APK قابل للاستخدام قبل اعتماد العناوين وسياسة تسجيل الجهاز وتنفيذ مصادقة الجهاز في Windows.
 
 ## بوابات التكامل
 
