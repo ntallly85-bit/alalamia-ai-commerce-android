@@ -25,6 +25,18 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
             .put("osVersion", osVersion), sessionToken)
     }
 
+    /** Optional FCM integration: registers a provider token only; it never sends notifications. */
+    fun registerFcmToken(endpoint: ConnectionManager.Endpoint, sessionToken: String, fcmToken: String): JSONObject {
+        require(fcmToken.isNotBlank())
+        return request(endpoint, "/api/v1/android/devices/push-token", "POST", JSONObject().put("token", fcmToken), sessionToken)
+    }
+
+    /** Removes the provider token; the backend stores only its hash. */
+    fun deleteFcmToken(endpoint: ConnectionManager.Endpoint, sessionToken: String, fcmToken: String): JSONObject {
+        require(fcmToken.isNotBlank())
+        return request(endpoint, "/api/v1/android/devices/push-token", "DELETE", JSONObject().put("token", fcmToken), sessionToken)
+    }
+
     private fun request(endpoint: ConnectionManager.Endpoint, path: String, method: String, body: JSONObject, token: String? = null): JSONObject {
         val connection = URL(endpoint.baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
         connection.connectTimeout = 5000
