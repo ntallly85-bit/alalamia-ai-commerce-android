@@ -4,6 +4,7 @@ plugins {
 }
 
 val backendBaseUrl = providers.gradleProperty("backendBaseUrl").orElse("http://127.0.0.1:4711").get()
+val backendExternalUrl = providers.gradleProperty("backendExternalUrl").orElse("").get()
 
 android {
     namespace = "com.alalamia.aicommerce"
@@ -17,6 +18,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "BACKEND_BASE_URL", "\"${backendBaseUrl.replace("\"", "\\\"")}\"")
+        buildConfigField("String", "BACKEND_EXTERNAL_URL", "\"${backendExternalUrl.replace("\"", "\\\"")}\"")
         buildConfigField("String", "BACKEND_HEALTH_PATH", "\"/health\"")
     }
 

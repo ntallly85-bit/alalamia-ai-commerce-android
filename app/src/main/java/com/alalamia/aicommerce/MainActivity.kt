@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
@@ -23,6 +25,9 @@ class MainActivity : Activity() {
     private lateinit var pairingPanel: LinearLayout
     private lateinit var pairingCode: android.widget.EditText
     private val prefs by lazy { getSharedPreferences(AndroidSyncJobService.PREFS, MODE_PRIVATE) }
+    private val retryHandler = Handler(Looper.getMainLooper())
+    private val retryTask = Runnable { bootstrap() }
+    private var connecting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,7 +35,21 @@ class MainActivity : Activity() {
         bootstrap()
     }
 
-    override fun onResume() { super.onResume(); if (::permissions.isInitialized) refreshPermissions() }
+    override fun onResume() {
+        super.onResume()
+        if (::permissions.isInitialized) refreshPermissions()
+        if (::status.isInitialized) bootstrap()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        retryHandler.removeCallbacks(retryTask)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        retryHandler.removeCallbacks(retryTask)
+    }
 
     private fun buildView(): ScrollView {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32) }
@@ -58,7 +77,7 @@ class MainActivity : Activity() {
         root.addView(notificationButton, match())
         root.addView(Button(this).apply { text = "إعادة الاتصال"; setOnClickListener { bootstrap() } }, match())
         root.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.schedule(this@MainActivity, 0L); sync.text = "المزامنة: تمت الجدولة بعد الاتصال" } }, match())
-        status = text("الحالة: جاري الاتصال بعنوان Backend الثابت…", 14f)
+        status = text("الحالة: جاري البحث عن الخادم والاتصال التلقائي…", 14f)
         root.addView(status)
         refreshPermissions()
         return ScrollView(this).apply { addView(root) }
@@ -67,55 +86,44 @@ class MainActivity : Activity() {
     private fun match() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 }
 
     private fun bootstrap() {
-        status.text = "الحالة: فحص Backend وتسجيل الجهاز…"
-        connection.text = "الاتصال: جاري فحص ${BackendConfig.baseUrl}"
+        if (connecting) return
+        connecting = true
+        status.text = "الحالة: البحث عن خادم Alalamia والاتصال تلقائيًا…"
+        connection.text = "الاتصال: جاري الاكتشاف على الشبكة المحلية…"
         Thread {
-            runCatching {
-                val manager = ConnectionManager()
-                val endpoint = manager.endpoint()
-                check(manager.checkHealth(endpoint)) { "فشل فحص Health على ${BackendConfig.baseUrl}${BackendConfig.healthPath}" }
-                runOnUiThread { connection.text = "الاتصال: Backend متصل\nالعنوان: ${endpoint.baseUrl}" }
-
-                val client = DeviceApiClient(manager)
-                val registration = client.register(endpoint, deviceUuid(), "${Build.MANUFACTURER} ${Build.MODEL}".trim(), versionName(), Build.VERSION.RELEASE ?: "unknown")
-                val data = registration.optJSONObject("data") ?: registration
-                val device = data.optJSONObject("device")
-                val credential = data.optString("credential")
-                if (credential.isNotBlank()) CredentialStore(this).saveSlot("device_credential", credential)
-                val savedCredential = CredentialStore(this).readSlot("device_credential")
-                val approval = device?.optString("approvalStatus").orEmpty()
-                if (!savedCredential.isNullOrBlank() && approval == "approved") {
-                    val auth = client.authenticate(endpoint, deviceUuid(), savedCredential)
-                    val authData = auth.optJSONObject("data") ?: auth
-                    val token = authData.optString("token").ifBlank { authData.optString("sessionToken") }
-                    check(token.isNotBlank()) { "Backend لم يُصدر جلسة جهاز" }
-                    CredentialStore(this).saveSlot("session_token", token)
-                    prefs.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, endpoint.baseUrl).apply()
-                    AndroidSyncJobService.schedule(this, 0L)
-                    runOnUiThread {
-                        status.text = "الحالة: الجهاز مصادق ومتصل فعليًا"
-                        sync.text = "المزامنة: بدأت بعد نجاح المصادقة"
-                        pairingPanel.visibility = android.view.View.GONE
-                    }
-                } else {
-                    runOnUiThread {
-                        status.text = when (approval) {
-                            "approved" -> "الحالة: الجهاز معتمد — أدخل كود الاقتران لإتمام الربط"
-                            "pending" -> "الحالة: الجهاز مسجل وينتظر اعتماد المدير"
-                            else -> "الحالة: الجهاز غير معتمد"
-                        }
-                        sync.text = "المزامنة: متوقفة حتى نجاح الربط"
-                        pairingPanel.visibility = android.view.View.VISIBLE
-                    }
-                }
-            }.onFailure { error ->
-                runOnUiThread {
-                    connection.text = "الاتصال: غير متصل"
-                    status.text = "الحالة: ${error.message ?: "فشل الاتصال الحقيقي"}"
-                    sync.text = "المزامنة: مؤجلة حتى عودة الاتصال"
-                }
+            val result = runCatching { ZeroTouchProvisioner(this).connect() }
+                .getOrElse { ZeroTouchProvisioner.Result.Offline(it.message ?: "فشل الاتصال") }
+            runOnUiThread {
+                connecting = false
+                if (!isFinishing) render(result)
             }
         }.start()
+    }
+
+    private fun render(result: ZeroTouchProvisioner.Result) {
+        when (result) {
+            is ZeroTouchProvisioner.Result.Connected -> {
+                retryHandler.removeCallbacks(retryTask)
+                connection.text = "الاتصال: متصل\nالعنوان: ${result.endpoint.baseUrl}"
+                status.text = "الحالة: الجهاز متصل ومصادق تلقائيًا"
+                sync.text = "المزامنة: بدأت تلقائيًا"
+                pairingPanel.visibility = android.view.View.GONE
+                AndroidSyncJobService.schedule(this, 0L)
+            }
+            is ZeroTouchProvisioner.Result.PendingApproval -> {
+                connection.text = "الاتصال: متصل\nالعنوان: ${result.endpoint.baseUrl}"
+                status.text = "الحالة: بانتظار اعتماد المدير (${result.reason})"
+                sync.text = "المزامنة: متوقفة حتى اعتماد المدير"
+                pairingPanel.visibility = android.view.View.VISIBLE
+                retryHandler.postDelayed(retryTask, PENDING_RETRY_MS)
+            }
+            is ZeroTouchProvisioner.Result.Offline -> {
+                connection.text = "الاتصال: غير متصل"
+                status.text = "الحالة: ${result.message}"
+                sync.text = "المزامنة: ستُعاد المحاولة تلقائيًا"
+                retryHandler.postDelayed(retryTask, OFFLINE_RETRY_MS)
+            }
+        }
     }
 
     private fun submitPairing() {
@@ -176,4 +184,9 @@ class MainActivity : Activity() {
     }
 
     private fun versionName() = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1.0" }.getOrDefault("0.1.0")
+
+    private companion object {
+        const val OFFLINE_RETRY_MS = 20_000L
+        const val PENDING_RETRY_MS = 15_000L
+    }
 }

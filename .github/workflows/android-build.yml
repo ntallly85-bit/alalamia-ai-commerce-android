@@ -10,6 +10,10 @@ on:
         description: Backend base URL baked into the APK (e.g. http://192.168.1.50:4711)
         required: false
         default: http://127.0.0.1:4711
+      backend_external_url:
+        description: Optional HTTPS gateway URL for outside-home access (leave empty for LAN-only)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -25,6 +29,7 @@ jobs:
     timeout-minutes: 30
     env:
       BACKEND_BASE_URL: ${{ github.event.inputs.backend_base_url || vars.BACKEND_BASE_URL || 'http://127.0.0.1:4711' }}
+      BACKEND_EXTERNAL_URL: ${{ github.event.inputs.backend_external_url || vars.BACKEND_EXTERNAL_URL || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -54,7 +59,7 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" --no-daemon --stacktrace
+          ./gradlew assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -72,5 +77,6 @@ jobs:
             echo "### Android build"
             echo ""
             echo "- Backend URL baked into the APK: \`$BACKEND_BASE_URL\`"
+            echo "- External gateway baked into the APK: \`${BACKEND_EXTERNAL_URL:-none}\`"
             echo "- Download the **app-debug-apk** artifact from this run."
           } >> "$GITHUB_STEP_SUMMARY"

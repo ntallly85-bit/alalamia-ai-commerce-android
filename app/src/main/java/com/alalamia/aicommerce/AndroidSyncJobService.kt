@@ -11,32 +11,29 @@ class AndroidSyncJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
             val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-            val store = CredentialStore(this)
             var retry = false
             try {
-                val manager = ConnectionManager()
-                val endpoint = manager.endpoint()
-                check(manager.checkHealth(endpoint)) { "Backend Health غير متاح" }
-                prefs.edit().putString(KEY_ENDPOINT, endpoint.baseUrl).apply()
-                var token = store.readSlot("session_token")
-                val credential = store.readSlot("device_credential")
-                if (token.isNullOrBlank() && credential.isNullOrBlank()) return@Thread
-                val enabled = prefs.getStringSet(KEY_ENABLED, DEFAULT_ENABLED) ?: DEFAULT_ENABLED
-                val client = DeviceApiClient(manager)
-                fun authenticate(): String {
-                    val issued = client.authenticate(endpoint, prefs.getString("device_uuid", "") ?: "", credential ?: error("اعتماد الجهاز مفقود"))
-                    val issuedData = issued.optJSONObject("data") ?: issued
-                    val fresh = issuedData.optString("token").ifBlank { issuedData.optString("sessionToken") }
-                    check(fresh.isNotBlank()) { "لم تُصدر جلسة جهاز" }
-                    store.saveSlot("session_token", fresh)
-                    return fresh
+                val provisioner = ZeroTouchProvisioner(this)
+                val connection = provisioner.connect()
+                if (connection !is ZeroTouchProvisioner.Result.Connected) {
+                    retry = connection is ZeroTouchProvisioner.Result.Offline
+                    return@Thread
                 }
-                if (token.isNullOrBlank()) token = authenticate()
+                val endpoint = connection.endpoint
+                var token = connection.token
+                val enabled = prefs.getStringSet(KEY_ENABLED, DEFAULT_ENABLED) ?: DEFAULT_ENABLED
+                val client = DeviceApiClient(ConnectionManager(endpoint.baseUrl))
+                fun reconnect(): String {
+                    val again = provisioner.connect()
+                    check(again is ZeroTouchProvisioner.Result.Connected) { "تعذر تجديد الاتصال بالخادم" }
+                    token = again.token
+                    return again.token
+                }
                 client.heartbeat(endpoint, token!!, appVersion(), android.os.Build.VERSION.RELEASE ?: "unknown")
                 val payload = AndroidDataCollector.collect(this, enabled)
                 fun uploadWithRetry(batch: org.json.JSONObject): org.json.JSONObject =
                     runCatching { client.uploadData(endpoint, token!!, batch) }.getOrElse {
-                        token = authenticate()
+                        token = reconnect()
                         client.heartbeat(endpoint, token!!, appVersion(), android.os.Build.VERSION.RELEASE ?: "unknown")
                         client.uploadData(endpoint, token!!, batch)
                     }

@@ -19,6 +19,20 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
             .put("credential", credential))
     }
 
+    /** Zero-touch registration: the device public key replaces any manual credential entry. */
+    fun provision(endpoint: ConnectionManager.Endpoint, payload: JSONObject): JSONObject {
+        return request(endpoint, "/api/v1/android/provision", "POST", payload)
+    }
+
+    /** Server-issued nonce that the device signs with its Keystore key before refreshing tokens. */
+    fun challenge(endpoint: ConnectionManager.Endpoint, deviceUuid: String): JSONObject {
+        return request(endpoint, "/api/v1/android/devices/challenge", "POST", JSONObject().put("deviceUuid", deviceUuid))
+    }
+
+    fun refresh(endpoint: ConnectionManager.Endpoint, payload: JSONObject): JSONObject {
+        return request(endpoint, "/api/v1/android/devices/refresh", "POST", payload)
+    }
+
     /** Redeems a one-time pairing code from the dashboard for the long-lived device credential. */
     fun pair(endpoint: ConnectionManager.Endpoint, deviceUuid: String, pairingCode: String): JSONObject {
         require(pairingCode.isNotBlank())
