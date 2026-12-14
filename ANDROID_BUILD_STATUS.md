@@ -21,6 +21,13 @@ Gradle Wrapper مضمّن في المستودع (Gradle 8.10.2)، فلا حاج�
 - تأكد أن جدار حماية Windows يسمح بالمنفذ 4711 على الشبكة الخاصة.
 - الناتج: `app/build/outputs/apk/debug/app-debug.apk`.
 
+## البناء الآلي (CI)
+
+`.github/workflows/android-build.yml` يبني APK debug عند push إلى `develop`/`main` وعند Pull Request، ويدعم التشغيل اليدوي (`workflow_dispatch`) مع إدخال عنوان Backend. يثبّت JDK 17 وAndroid SDK 35، ويقبل التراخيص، ويرفع `app-debug.apk` كـ artifact لمدة 14 يومًا.
+
+- العنوان الافتراضي في CI: `http://127.0.0.1:4711`، ويُضبط عبر متغيّر المستودع `BACKEND_BASE_URL` أو إدخال التشغيل اليدوي.
+- لم يُشغَّل الـ workflow على GitHub بعد؛ صحة YAML تحققت محليًا، ونفس أوامر البناء نُفِّذت محليًا بنجاح.
+
 ## المتحقق
 
 - اختبارات Windows: 46 اختبارًا (45 ناجح، 1 متخطى).
