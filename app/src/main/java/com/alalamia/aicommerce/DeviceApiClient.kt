@@ -19,6 +19,14 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
             .put("credential", credential))
     }
 
+    /** Redeems a one-time pairing code from the dashboard for the long-lived device credential. */
+    fun pair(endpoint: ConnectionManager.Endpoint, deviceUuid: String, pairingCode: String): JSONObject {
+        require(pairingCode.isNotBlank())
+        return request(endpoint, "/api/v1/android/devices/pair", "POST", JSONObject()
+            .put("deviceUuid", deviceUuid)
+            .put("pairingCode", pairingCode))
+    }
+
     fun heartbeat(endpoint: ConnectionManager.Endpoint, sessionToken: String, appVersion: String, osVersion: String): JSONObject {
         return request(endpoint, "/api/v1/android/devices/heartbeat", "POST", JSONObject()
             .put("appVersion", appVersion)

@@ -20,6 +20,8 @@ class MainActivity : Activity() {
     private lateinit var permissions: TextView
     private lateinit var notificationButton: Button
     private lateinit var sync: TextView
+    private lateinit var pairingPanel: LinearLayout
+    private lateinit var pairingCode: android.widget.EditText
     private val prefs by lazy { getSharedPreferences(AndroidSyncJobService.PREFS, MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +43,16 @@ class MainActivity : Activity() {
         root.addView(connection)
         root.addView(permissions)
         root.addView(sync)
+        pairingPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pairingPanel.addView(text("بعد اعتماد المدير من لوحة التحكم، أدخل كود الاقتران هنا لإتمام الربط:", 14f))
+        pairingCode = android.widget.EditText(this).apply {
+            hint = "كود الاقتران (مثال: ABCD-2345)"
+            setSingleLine()
+        }
+        pairingPanel.addView(pairingCode, match())
+        pairingPanel.addView(Button(this).apply { text = "ربط الجهاز بالكود"; setOnClickListener { submitPairing() } }, match())
+        pairingPanel.visibility = android.view.View.GONE
+        root.addView(pairingPanel)
         root.addView(Button(this).apply { text = "منح الأذونات المطلوبة"; setOnClickListener { requestDataPermissions() } }, match())
         notificationButton = Button(this).apply { text = "فتح إعداد إشعارات التطبيقات"; setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
         root.addView(notificationButton, match())
@@ -83,11 +95,17 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         status.text = "الحالة: الجهاز مصادق ومتصل فعليًا"
                         sync.text = "المزامنة: بدأت بعد نجاح المصادقة"
+                        pairingPanel.visibility = android.view.View.GONE
                     }
                 } else {
                     runOnUiThread {
-                        status.text = if (approval == "pending") "الحالة: الجهاز مسجل وينتظر اعتماد المدير" else "الحالة: الجهاز غير معتمد"
-                        sync.text = "المزامنة: متوقفة حتى نجاح مصادقة الجهاز"
+                        status.text = when (approval) {
+                            "approved" -> "الحالة: الجهاز معتمد — أدخل كود الاقتران لإتمام الربط"
+                            "pending" -> "الحالة: الجهاز مسجل وينتظر اعتماد المدير"
+                            else -> "الحالة: الجهاز غير معتمد"
+                        }
+                        sync.text = "المزامنة: متوقفة حتى نجاح الربط"
+                        pairingPanel.visibility = android.view.View.VISIBLE
                     }
                 }
             }.onFailure { error ->
@@ -96,6 +114,43 @@ class MainActivity : Activity() {
                     status.text = "الحالة: ${error.message ?: "فشل الاتصال الحقيقي"}"
                     sync.text = "المزامنة: مؤجلة حتى عودة الاتصال"
                 }
+            }
+        }.start()
+    }
+
+    private fun submitPairing() {
+        val code = pairingCode.text.toString().trim()
+        if (code.isBlank()) {
+            status.text = "الحالة: أدخل كود الاقتران أولًا"
+            return
+        }
+        status.text = "الحالة: جاري ربط الجهاز بالكود…"
+        Thread {
+            runCatching {
+                val manager = ConnectionManager()
+                val endpoint = manager.endpoint()
+                check(manager.checkHealth(endpoint)) { "فشل فحص Health على ${BackendConfig.baseUrl}${BackendConfig.healthPath}" }
+                val client = DeviceApiClient(manager)
+                val response = client.pair(endpoint, deviceUuid(), code)
+                val data = response.optJSONObject("data") ?: response
+                val credential = data.optString("credential")
+                check(credential.isNotBlank()) { "لم يُصدر Backend اعتمادًا" }
+                CredentialStore(this).saveSlot("device_credential", credential)
+                val auth = client.authenticate(endpoint, deviceUuid(), credential)
+                val authData = auth.optJSONObject("data") ?: auth
+                val token = authData.optString("token").ifBlank { authData.optString("sessionToken") }
+                check(token.isNotBlank()) { "Backend لم يُصدر جلسة جهاز" }
+                CredentialStore(this).saveSlot("session_token", token)
+                prefs.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, endpoint.baseUrl).apply()
+                AndroidSyncJobService.schedule(this, 0L)
+                runOnUiThread {
+                    pairingPanel.visibility = android.view.View.GONE
+                    pairingCode.setText("")
+                    status.text = "الحالة: تم ربط الجهاز ومصادقته بنجاح"
+                    sync.text = "المزامنة: بدأت بعد نجاح الربط"
+                }
+            }.onFailure { error ->
+                runOnUiThread { status.text = "الحالة: ${error.message ?: "فشل الربط بالكود"}" }
             }
         }.start()
     }
