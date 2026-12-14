@@ -57,3 +57,14 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Summary
+        if: always()
+        run: |
+          ls -lh app/build/outputs/apk/debug/ || true
+          {
+            echo "### Android build"
+            echo ""
+            echo "- Backend URL baked into the APK: \`$BACKEND_BASE_URL\`"
+            echo "- Download the **app-debug-apk** artifact from this run."
+          } >> "$GITHUB_STEP_SUMMARY"
