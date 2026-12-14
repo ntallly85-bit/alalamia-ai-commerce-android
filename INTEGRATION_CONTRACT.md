@@ -31,6 +31,8 @@
 
 يرسل Android heartbeat بجلسة الجهاز إلى `POST /api/v1/android/devices/heartbeat`، ويمكنه إرسال `appVersion` و`osVersion`. يحدّث Backend `last_seen_at` ويحد التكرار دون إنشاء جلسات أو سجلات زائدة.
 
+يرفع Android بيانات الهاتف عبر `POST /api/v1/android/data/batch` مقسمة إلى دفعات 200 عنصر لكل نوع، لأن Backend يرفض أي نوع يتجاوز 500 عنصر أو طلبًا يتجاوز 1MB؛ الرفع idempotent حسب معرّف المصدر، واللوحة تعرضها في صفحة «إدارة بيانات الهواتف».
+
 يقرأ Connection Manager عنوانًا واحدًا من BuildConfig، يفحص `/health`، يسمح بـ HTTP المحلي فقط، ويرفض HTTP الخارجي، ولا يستخدم UDP أو البحث عن الأجهزة.
 
 المزامنة تبدأ بـ snapshot مقسم باستخدام cursor، ثم تعيد سجل تغييرات تدريجيًا. يجب على تطبيق Android حفظ cursor محليًا وعدم اعتباره مستلمًا نهائيًا قبل نجاح `sync/ack`.
