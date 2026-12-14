@@ -57,7 +57,21 @@ class ConnectionManager(
 
     fun backoffMs(attempt: Int): Long = (1000L * (1L shl attempt.coerceIn(0, 5))).coerceAtMost(30_000L)
 
-    private fun isLocalHost(host: String): Boolean = host == "127.0.0.1" || host == "localhost" || host == "::1"
+    // Loopback, mDNS and RFC1918/link-local addresses are the trusted local LAN the
+    // Windows hub lives on; anything else counts as external and must use HTTPS.
+    private fun isLocalHost(host: String): Boolean {
+        val name = host.trim().lowercase().removeSurrounding("[", "]")
+        if (name == "localhost" || name == "::1" || name.endsWith(".local")) return true
+        if (name.isNotEmpty() && !name.contains('.') && !name.contains(':')) return true
+        val octets = name.split('.').map { it.toIntOrNull() ?: return false }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+        val (a, b) = octets
+        return a == 127 ||
+            a == 10 ||
+            (a == 192 && b == 168) ||
+            (a == 172 && b in 16..31) ||
+            (a == 169 && b == 254)
+    }
 }
 
 object BackendConfig {
