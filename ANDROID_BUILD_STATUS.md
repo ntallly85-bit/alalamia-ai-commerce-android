@@ -26,7 +26,7 @@ Gradle Wrapper مضمّن في المستودع (Gradle 8.10.2)، فلا حاج�
 `.github/workflows/android-build.yml` يبني APK debug عند push إلى `develop`/`main` وعند Pull Request، ويدعم التشغيل اليدوي (`workflow_dispatch`) مع إدخال عنوان Backend. يثبّت JDK 17 وAndroid SDK 35، ويقبل التراخيص، ويرفع `app-debug.apk` كـ artifact لمدة 14 يومًا.
 
 - العنوان الافتراضي في CI: `http://127.0.0.1:4711`، ويُضبط عبر متغيّر المستودع `BACKEND_BASE_URL` أو إدخال التشغيل اليدوي.
-- لم يُشغَّل الـ workflow على GitHub بعد؛ صحة YAML تحققت محليًا، ونفس أوامر البناء نُفِّذت محليًا بنجاح.
+- شُغِّل الـ workflow على GitHub بنجاح عبر `workflow_dispatch` (run `49436817424`)، وأنتج artifact باسم `app-debug-apk` بحجم 857,697 بايت.
 
 ## المتحقق
 
