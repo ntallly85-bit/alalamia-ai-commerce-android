@@ -2,8 +2,8 @@
 
 هذه نسخة مرجعية متزامنة مع `INTEGRATION_CONTRACT.md` في مستودع Windows.
 
-**الإصدار:** 0.4
-**الحالة:** الاتصال التلقائي (Zero-Touch) منفذ: اكتشاف UDP للخادم، تسجيل بمفتاح Keystore، اعتماد تلقائي على الشبكة الموثوقة، تجديد جلسة موقّع، وحظر الأجهزة؛ اختبار جهاز Android فعلي ما زال مطلوبًا.
+**الإصدار:** 0.5
+**الحالة:** الاتصال التلقائي (Zero-Touch) منفذ: اكتشاف UDP للخادم، تسجيل بمفتاح Keystore، اعتماد تلقائي على الشبكة الموثوقة، تجديد جلسة موقّع، وحظر الأجهزة، وتنفيذ أوامر هاتف موقعة (حالة/فتح تطبيق/SMS) بعد موافقة بشرية مع نطاق مزامنة افتراضي own؛ اختبار جهاز Android فعلي ما زال مطلوبًا.
 
 ## القواعد الأساسية
 
@@ -63,3 +63,35 @@
 - مسارات: `POST /api/v1/android/provision`, `POST /api/v1/android/devices/challenge`, `POST /api/v1/android/devices/refresh`.
 - مفتاح الجهاز: EC P-256 داخل Android Keystore (`DeviceIdentity.kt`)، والتوقيع `SHA256withECDSA` على `ALALAMIA-REFRESH-V1|<installId>|<nonce>`.
 - الجهاز لا يحصل على صلاحيات إدارية؛ الإبطال من اللوحة يمنع التجديد وإعادة التسجيل.
+
+## تنفيذ الأوامر على الهاتف (Command Execution)
+
+المسار الكامل: لوحة التحكم → `ai_commands` → `android_commands` → الهاتف → نتيجة موقعة → تحديث الحالة.
+
+- `GET /api/capabilities` — سجل القدرات المتاحة (هاتف ومتجر وCRM) مع المخاطر والموافقات.
+- `POST /api/android/devices/{id}/commands` — إرسال قدرة إلى جهاز محدد `{capability, params}`.
+- `GET /api/android/commands` و`GET /api/android/commands/{id}` — متابعة حالة التسليم والنتيجة.
+- `POST /api/android/commands/{id}/cancel` — إلغاء أمر لم يبدأ.
+- `POST /api/v1/android/devices/command-key` — يصدر مفتاح توقيع لمرة واحدة ويخزنه الهاتف مشفرًا.
+- `GET /api/v1/android/commands` — يسحب الهاتف الأوامر الموجعة له فقط.
+- `POST /api/v1/android/commands/{id}/ack` — تأكيد الاستلام.
+- `POST /api/v1/android/commands/{id}/result` — إرسال النتيجة الفعلية `{status, result, error}`.
+
+الأمان:
+
+- كل أمر يحمل `id`, `deviceId`, `capability`, `paramsHash`, `expiresAt`, `nonce`, و`signature` (HMAC-SHA256 بمفتاح الجهاز).
+- الهاتف يتحقق من الجهاز، الانتهاء، تطابق `paramsCanonical` مع `paramsHash`، ثم التوقيع قبل التنفيذ.
+- الأوامر عالية الخطورة مثل `device.send_sms` تتطلب موافقة من لوحة التحكم قبل إنشاء أمر الهاتف.
+- النجاح لا يُسجل إلا بعد التحقق من شكل النتيجة. النتيجة المكررة idempotent، والأمر المنتهي لا يُسلّم.
+- الهاتف لا يعيد تنفيذ أمر بدأ ثم انقطع؛ يسجل `UNCERTAIN_EXECUTION` بدل التكرار.
+
+المزامنة:
+
+- `android_devices.sync_scope` افتراضيًا `own`: يرى الجهاز فقط العملاء الذين تطابق أرقامهم جهات اتصال رفعها هو، ومحادثاتهم ورسائلهم.
+- `all` لا يُستخدم إلا بتفعيل صريح من الإدارة عبر «أجهزة Android» ← «السماح بكل البيانات» (`POST /api/android/devices/{id}/sync-scope`). لا تُرسل قاعدة العملاء كاملة لهاتف افتراضيًا.
+
+متطلبات الهاتف:
+
+- `SEND_SMS` صلاحية خطرة يمنحها المستخدم من شاشة التطبيق؛ لا تُطلب تلقائيًا.
+- فتح التطبيقات من الخلفية قد يمنعه Android 10+؛ يُسجل `BACKGROUND_START_BLOCKED` بدل الادعاء بالنجاح.
+- مهلة فحص الأوامر 30 ثانية عبر `AndroidSyncJobService`، ويمكن تسريعها بزر «فحص أوامر الهاتف الآن».

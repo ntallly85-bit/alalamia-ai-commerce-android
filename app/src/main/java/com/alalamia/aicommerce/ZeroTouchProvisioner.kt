@@ -47,6 +47,7 @@ class ZeroTouchProvisioner(private val context: Context) {
             val heartbeat = runCatching { client.heartbeat(endpoint, accessToken, appVersion(), osVersion()) }.getOrNull()
             if (heartbeat != null) {
                 val device = heartbeat.optJSONObject("data")?.optJSONObject("device") ?: JSONObject()
+                rememberDevice(device)
                 return Result.Connected(endpoint, device, accessToken)
             }
             runCatching { renew(client, endpoint, installId, refreshToken) }.getOrNull()?.let { return it }
@@ -98,6 +99,19 @@ class ZeroTouchProvisioner(private val context: Context) {
     private fun persist(data: JSONObject, accessToken: String) {
         store.saveSlot("session_token", accessToken)
         data.optString("refreshToken").takeIf { it.isNotBlank() }?.let { store.saveSlot("refresh_token", it) }
+        data.optJSONObject("device")?.let { rememberDevice(it) }
+    }
+
+    private fun rememberDevice(device: JSONObject) {
+        val id = device.optInt("id", 0)
+        if (id <= 0) return
+        val previous = preferences.getInt(CommandRunner.KEY_DEVICE_ID, 0)
+        if (previous > 0 && previous != id) {
+            // A new device identity must never reuse the old command signing key or cursor.
+            store.clearSlot("command_secret")
+            preferences.edit().remove(CommandRunner.KEY_LAST_PULL).remove(CommandRunner.KEY_EXECUTED).apply()
+        }
+        preferences.edit().putInt(CommandRunner.KEY_DEVICE_ID, id).apply()
     }
 
     fun currentToken(): String? = store.readSlot("session_token")

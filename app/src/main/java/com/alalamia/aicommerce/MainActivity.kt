@@ -21,6 +21,8 @@ class MainActivity : Activity() {
     private lateinit var connection: TextView
     private lateinit var permissions: TextView
     private lateinit var notificationButton: Button
+    private lateinit var smsButton: Button
+    private lateinit var commandsStatus: TextView
     private lateinit var sync: TextView
     private lateinit var pairingPanel: LinearLayout
     private lateinit var pairingCode: android.widget.EditText
@@ -72,11 +74,16 @@ class MainActivity : Activity() {
         pairingPanel.addView(Button(this).apply { text = "ربط الجهاز بالكود"; setOnClickListener { submitPairing() } }, match())
         pairingPanel.visibility = android.view.View.GONE
         root.addView(pairingPanel)
-        root.addView(Button(this).apply { text = "منح الأذونات المطلوبة"; setOnClickListener { requestDataPermissions() } }, match())
+        root.addView(Button(this).apply { text = "منح أذونات قراءة البيانات"; setOnClickListener { requestDataPermissions() } }, match())
+        smsButton = Button(this).apply { text = "منح صلاحية إرسال SMS"; setOnClickListener { requestPermissions(arrayOf(Manifest.permission.SEND_SMS), 101) } }
+        root.addView(smsButton, match())
         notificationButton = Button(this).apply { text = "فتح إعداد إشعارات التطبيقات"; setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
         root.addView(notificationButton, match())
         root.addView(Button(this).apply { text = "إعادة الاتصال"; setOnClickListener { bootstrap() } }, match())
         root.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.schedule(this@MainActivity, 0L); sync.text = "المزامنة: تمت الجدولة بعد الاتصال" } }, match())
+        commandsStatus = text("الأوامر: بانتظار الربط")
+        root.addView(commandsStatus)
+        root.addView(Button(this).apply { text = "فحص أوامر الهاتف الآن"; setOnClickListener { AndroidSyncJobService.schedule(this@MainActivity, 0L); commandsStatus.text = "الأوامر: تمت جدولة الفحص" } }, match())
         status = text("الحالة: جاري البحث عن الخادم والاتصال التلقائي…", 14f)
         root.addView(status)
         refreshPermissions()
@@ -174,8 +181,19 @@ class MainActivity : Activity() {
         if (!::permissions.isInitialized) return
         fun allowed(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         val notificationAllowed = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
-        permissions.text = "الأذونات:\nجهات الاتصال: ${if (allowed(Manifest.permission.READ_CONTACTS)) "مسموح" else "غير مسموح"}\nSMS: ${if (allowed(Manifest.permission.READ_SMS)) "مسموح" else "غير مسموح"}\nسجل المكالمات: ${if (allowed(Manifest.permission.READ_CALL_LOG)) "مسموح" else "غير مسموح"}\nإشعارات التطبيقات: ${if (notificationAllowed) "مفعلة" else "غير مفعلة"}"
+        val canSendSms = allowed(Manifest.permission.SEND_SMS)
+        permissions.text = "الأذونات:\nجهات الاتصال: ${if (allowed(Manifest.permission.READ_CONTACTS)) "مسموح" else "غير مسموح"}\nقراءة SMS: ${if (allowed(Manifest.permission.READ_SMS)) "مسموح" else "غير مسموح"}\nإرسال SMS: ${if (canSendSms) "مسموح" else "غير مسموح"}\nسجل المكالمات: ${if (allowed(Manifest.permission.READ_CALL_LOG)) "مسموح" else "غير مسموح"}\nإشعارات التطبيقات: ${if (notificationAllowed) "مفعلة" else "غير مفعلة"}"
         notificationButton.visibility = if (notificationAllowed) android.view.View.GONE else android.view.View.VISIBLE
+        smsButton.visibility = if (canSendSms) android.view.View.GONE else android.view.View.VISIBLE
+        val deviceId = getSharedPreferences(AndroidSyncJobService.PREFS, MODE_PRIVATE).getInt(CommandRunner.KEY_DEVICE_ID, 0)
+        val keyReady = CredentialStore(this).readSlot("command_secret") != null
+        commandsStatus.text = if (deviceId > 0 && keyReady) "الأوامر: جاهزة للجهاز #$deviceId" else "الأوامر: بانتظار اعتماد الجهاز وإصدار المفتاح"
+
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        refreshPermissions()
     }
 
     private fun deviceUuid(): String {

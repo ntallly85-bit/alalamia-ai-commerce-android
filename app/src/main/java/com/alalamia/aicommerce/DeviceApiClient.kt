@@ -63,6 +63,24 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
         return request(endpoint, "/api/v1/android/devices/push-token", "DELETE", JSONObject().put("token", fcmToken), sessionToken)
     }
 
+    /** One-time server key used to verify signed command envelopes. */
+    fun commandKey(endpoint: ConnectionManager.Endpoint, sessionToken: String): JSONObject {
+        return request(endpoint, "/api/v1/android/devices/command-key", "POST", JSONObject(), sessionToken)
+    }
+
+    fun pullCommands(endpoint: ConnectionManager.Endpoint, sessionToken: String, after: String? = null): JSONObject {
+        val suffix = after?.takeIf { it.isNotBlank() }?.let { "?after=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""
+        return request(endpoint, "/api/v1/android/commands$suffix", "GET", JSONObject(), sessionToken)
+    }
+
+    fun acknowledgeCommand(endpoint: ConnectionManager.Endpoint, sessionToken: String, commandId: String): JSONObject {
+        return request(endpoint, "/api/v1/android/commands/$commandId/ack", "POST", JSONObject(), sessionToken)
+    }
+
+    fun reportCommandResult(endpoint: ConnectionManager.Endpoint, sessionToken: String, commandId: String, payload: JSONObject): JSONObject {
+        return request(endpoint, "/api/v1/android/commands/$commandId/result", "POST", payload, sessionToken)
+    }
+
     private fun request(endpoint: ConnectionManager.Endpoint, path: String, method: String, body: JSONObject, token: String? = null): JSONObject {
         val connection = URL(endpoint.baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
         connection.connectTimeout = 5000
@@ -70,8 +88,10 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
         connection.requestMethod = method
         connection.setRequestProperty("Content-Type", "application/json")
         token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
-        connection.doOutput = true
-        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        if (method != "GET") {
+            connection.doOutput = true
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
         val responseCode = connection.responseCode
         val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
         val response = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
