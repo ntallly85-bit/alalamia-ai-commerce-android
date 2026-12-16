@@ -109,6 +109,7 @@ class ZeroTouchProvisioner(private val context: Context) {
         if (previous > 0 && previous != id) {
             // A new device identity must never reuse the old command signing key or cursor.
             store.clearSlot("command_secret")
+            store.clearSlot(CommandRunner.KEY_PENDING_REPORTS)
             preferences.edit().remove(CommandRunner.KEY_LAST_PULL).remove(CommandRunner.KEY_EXECUTED).apply()
         }
         preferences.edit().putInt(CommandRunner.KEY_DEVICE_ID, id).apply()

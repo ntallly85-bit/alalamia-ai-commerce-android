@@ -34,6 +34,7 @@ class CommandRunner(private val context: Context) {
 
     fun runOnce(endpoint: ConnectionManager.Endpoint, token: String, client: DeviceApiClient): Int {
         val secret = ensureKey(endpoint, token, client)
+        retryPendingReports(endpoint, token, client)
         val response = client.pullCommands(endpoint, token, prefs.getString(KEY_LAST_PULL, null))
         val data = response.optJSONObject("data") ?: response
         val deviceId = data.optInt("deviceId", 0)
@@ -65,9 +66,9 @@ class CommandRunner(private val context: Context) {
         val known = executed().optString(id).takeIf { it.isNotBlank() }
         if (known != null) {
             if (known.contains("\"executing\"")) {
-                report(client, endpoint, token, id, "failed", null, "UNCERTAIN_EXECUTION", "انقطع التنفيذ قبل تأكيد النتيجة؛ لم تُعد المحاولة لمنع التكرار.")
+                reportPayload(endpoint, token, client, id, resultPayload("failed", Instant.now().toString(), null, "UNCERTAIN_EXECUTION", "انقطع التنفيذ قبل تأكيد النتيجة؛ لم تُعد المحاولة لمنع التكرار."))
             } else {
-                runCatching { client.reportCommandResult(endpoint, token, id, JSONObject(known)) }
+                reportPayload(endpoint, token, client, id, JSONObject(known))
             }
             return false
         }
@@ -77,7 +78,7 @@ class CommandRunner(private val context: Context) {
         if (failure != null) {
             val payload = resultPayload("failed", startedAt, null, failure.first, failure.second)
             markExecuted(id, payload)
-            runCatching { client.reportCommandResult(endpoint, token, id, payload) }
+            reportPayload(endpoint, token, client, id, payload)
             return false
         }
 
@@ -91,7 +92,7 @@ class CommandRunner(private val context: Context) {
         val ok = result.optBoolean("ok")
         val payload = resultPayload(if (ok) "succeeded" else "failed", startedAt, result, if (ok) null else result.optJSONObject("error")?.optString("code") ?: "EXECUTION_FAILED", if (ok) null else result.optJSONObject("error")?.optString("message") ?: "فشل التنفيذ")
         markExecuted(id, payload)
-        runCatching { client.reportCommandResult(endpoint, token, id, payload) }
+        reportPayload(endpoint, token, client, id, payload)
         return true
     }
 
@@ -227,8 +228,44 @@ class CommandRunner(private val context: Context) {
         }
     }
 
-    private fun report(client: DeviceApiClient, endpoint: ConnectionManager.Endpoint, token: String, id: String, status: String, result: JSONObject?, code: String?, message: String?) {
-        runCatching { client.reportCommandResult(endpoint, token, id, resultPayload(status, Instant.now().toString(), result, code, message)) }
+    private fun retryPendingReports(endpoint: ConnectionManager.Endpoint, token: String, client: DeviceApiClient) {
+        val pending = pendingReports()
+        val ids = pending.keys().asSequence().toList()
+        for (id in ids) {
+            val payload = runCatching { JSONObject(pending.optString(id)) }.getOrNull()
+            if (payload == null) {
+                clearPendingReport(id)
+            } else {
+                reportPayload(endpoint, token, client, id, payload)
+            }
+        }
+    }
+
+    private fun reportPayload(endpoint: ConnectionManager.Endpoint, token: String, client: DeviceApiClient, id: String, payload: JSONObject): Boolean {
+        val sent = runCatching {
+            client.reportCommandResult(endpoint, token, id, payload)
+            true
+        }.getOrDefault(false)
+        if (sent) clearPendingReport(id) else queuePendingReport(id, payload)
+        return sent
+    }
+
+    private fun pendingReports(): JSONObject = runCatching {
+        JSONObject(store.readSlot(KEY_PENDING_REPORTS) ?: "{}")
+    }.getOrDefault(JSONObject())
+
+    private fun queuePendingReport(id: String, payload: JSONObject) {
+        val pending = pendingReports()
+        pending.put(id, payload.toString())
+        while (pending.length() > 50) pending.remove(pending.keys().next())
+        store.saveSlot(KEY_PENDING_REPORTS, pending.toString())
+    }
+
+    private fun clearPendingReport(id: String) {
+        val pending = pendingReports()
+        if (!pending.has(id)) return
+        pending.remove(id)
+        store.saveSlot(KEY_PENDING_REPORTS, pending.toString())
     }
 
     private fun resultPayload(status: String, startedAt: String, result: JSONObject?, code: String?, message: String?): JSONObject {
@@ -271,5 +308,6 @@ class CommandRunner(private val context: Context) {
         const val KEY_DEVICE_ID = "device_id"
         const val KEY_LAST_PULL = "commands_last_pull"
         const val KEY_EXECUTED = "commands_executed"
+        const val KEY_PENDING_REPORTS = "commands_pending_reports"
     }
 }
