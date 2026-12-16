@@ -6,9 +6,9 @@ import org.junit.Test
 
 class WhatsAppAccessibilityPolicyTest {
     @Test
-    fun acceptsOnlyWhatsAppBusinessPackage() {
+    fun acceptsOnlyWhatsAppPackages() {
         assertTrue(WhatsAppAccessibilityPolicy.acceptsPackage("com.whatsapp.w4b"))
-        assertFalse(WhatsAppAccessibilityPolicy.acceptsPackage("com.whatsapp"))
+        assertTrue(WhatsAppAccessibilityPolicy.acceptsPackage("com.whatsapp"))
         assertFalse(WhatsAppAccessibilityPolicy.acceptsPackage("com.example.other"))
         assertFalse(WhatsAppAccessibilityPolicy.acceptsPackage(null))
     }

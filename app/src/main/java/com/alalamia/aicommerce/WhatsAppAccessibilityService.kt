@@ -5,11 +5,11 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * User-enabled, observe-only integration for WhatsApp Business.
+ * User-enabled, observe-only integration for WhatsApp and WhatsApp Business.
  *
  * Safety boundaries:
  * - Android enables this service only after explicit user action in Settings.
- * - The manifest configuration allow-lists WhatsApp Business only.
+ * - The manifest configuration allow-lists WhatsApp and WhatsApp Business only.
  * - Window content retrieval is disabled, so this service cannot read message text,
  *   passwords, QR codes, verification codes, or clipboard-like content.
  * - No node traversal, click, text injection, message send, or AI command execution.
@@ -22,7 +22,7 @@ class WhatsAppAccessibilityService : AccessibilityService() {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             notificationTimeout = 250
-            packageNames = arrayOf(WhatsAppAccessibilityPolicy.WHATSAPP_BUSINESS_PACKAGE)
+            packageNames = arrayOf(WhatsAppAccessibilityPolicy.WHATSAPP_PACKAGE, WhatsAppAccessibilityPolicy.WHATSAPP_BUSINESS_PACKAGE)
             flags = 0
         }
         serviceInfo = info
