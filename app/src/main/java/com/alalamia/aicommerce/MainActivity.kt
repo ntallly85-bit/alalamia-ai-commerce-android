@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var notificationButton: Button
     private lateinit var smsButton: Button
     private lateinit var commandsStatus: TextView
+    private lateinit var whatsappAccessibilityStatus: TextView
     private lateinit var sync: TextView
     private lateinit var pairingPanel: LinearLayout
     private lateinit var pairingCode: android.widget.EditText
@@ -78,6 +79,12 @@ class MainActivity : Activity() {
         root.addView(smsButton, match())
         notificationButton = Button(this).apply { text = "فتح إعداد إشعارات التطبيقات"; setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
         root.addView(notificationButton, match())
+        whatsappAccessibilityStatus = text("WhatsApp Business: الخدمة غير مفعلة", 14f)
+        root.addView(whatsappAccessibilityStatus)
+        root.addView(Button(this).apply {
+            text = "فتح إعداد Accessibility لـ WhatsApp Business"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }, match())
         root.addView(Button(this).apply { text = "إعادة الاتصال"; setOnClickListener { bootstrap() } }, match())
         root.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.schedule(this@MainActivity, 0L); sync.text = "المزامنة: تمت الجدولة بعد الاتصال" } }, match())
         commandsStatus = text("الأوامر: بانتظار الربط")
@@ -180,8 +187,20 @@ class MainActivity : Activity() {
         if (!::permissions.isInitialized) return
         fun allowed(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         val notificationAllowed = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+        val accessibilityComponent = "$packageName/$packageName.WhatsAppAccessibilityService"
+        val accessibilityEnabled = Settings.Secure.getString(contentResolver, "enabled_accessibility_services")
+            ?.split(':')
+            ?.any {
+                it.equals(accessibilityComponent, ignoreCase = true) ||
+                    it.equals("$packageName/.WhatsAppAccessibilityService", ignoreCase = true)
+            } == true
         val canSendSms = allowed(Manifest.permission.SEND_SMS)
         permissions.text = "الأذونات:\nجهات الاتصال: ${if (allowed(Manifest.permission.READ_CONTACTS)) "مسموح" else "غير مسموح"}\nقراءة SMS: ${if (allowed(Manifest.permission.READ_SMS)) "مسموح" else "غير مسموح"}\nإرسال SMS: ${if (canSendSms) "مسموح" else "غير مسموح"}\nسجل المكالمات: ${if (allowed(Manifest.permission.READ_CALL_LOG)) "مسموح" else "غير مسموح"}\nإشعارات التطبيقات: ${if (notificationAllowed) "مفعلة" else "غير مفعلة"}"
+        whatsappAccessibilityStatus.text = if (accessibilityEnabled) {
+            "WhatsApp Business: Accessibility مفعلة للمراقبة المحدودة فقط؛ لا قراءة للرسائل ولا إرسال"
+        } else {
+            "WhatsApp Business: Accessibility غير مفعلة؛ لا يتم تفعيلها تلقائيًا"
+        }
         notificationButton.visibility = if (notificationAllowed) android.view.View.GONE else android.view.View.VISIBLE
         smsButton.visibility = if (canSendSms) android.view.View.GONE else android.view.View.VISIBLE
         val deviceId = getSharedPreferences(AndroidSyncJobService.PREFS, MODE_PRIVATE).getInt(CommandRunner.KEY_DEVICE_ID, 0)
