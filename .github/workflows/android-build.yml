@@ -64,7 +64,7 @@ jobs:
       - name: Test and build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest lintDebug assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" --no-daemon --stacktrace
 
       - name: Build release security artifact
         run: |
@@ -72,6 +72,19 @@ jobs:
             -PbackendBaseUrl="${BACKEND_EXTERNAL_URL:-https://127.0.0.1:4711}" \
             -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" \
             --no-daemon --stacktrace
+
+      - name: Create APK evidence
+        if: always()
+        run: |
+          mkdir -p build-evidence
+          find app/build/outputs/apk -type f -name '*.apk' -print -exec sha256sum {} \; | tee build-evidence/apk-sha256.txt
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "backend_base_url=$BACKEND_BASE_URL"
+            echo "backend_external_url=${BACKEND_EXTERNAL_URL:-none}"
+            echo "release_signing=unsigned-unless-configured"
+            echo "device_tests=not-run-no-android-device-or-emulator"
+          } > build-evidence/build-metadata.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -89,6 +102,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload APK evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-evidence
+          path: build-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Summary
         if: always()
         run: |
@@ -99,4 +121,6 @@ jobs:
             echo "- Backend URL baked into the APK: \`$BACKEND_BASE_URL\`"
             echo "- External gateway baked into the APK: \`${BACKEND_EXTERNAL_URL:-none}\`"
             echo "- Download the **app-debug-apk** artifact from this run."
+            echo "- Release output is unsigned unless a separate signing workflow is configured."
+            echo "- Device/emulator installation is not performed by this job."
           } >> "$GITHUB_STEP_SUMMARY"
