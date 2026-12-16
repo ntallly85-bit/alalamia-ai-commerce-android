@@ -5,6 +5,13 @@ plugins {
 
 val backendBaseUrl = providers.gradleProperty("backendBaseUrl").orElse("http://127.0.0.1:4711").get()
 val backendExternalUrl = providers.gradleProperty("backendExternalUrl").orElse("").get()
+val buildingRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+if (buildingRelease && !backendBaseUrl.startsWith("https://")) {
+    error("Release builds require an HTTPS backendBaseUrl; HTTP is allowed only for Debug/LAN builds")
+}
+if (backendExternalUrl.isNotBlank() && !backendExternalUrl.startsWith("https://")) {
+    error("backendExternalUrl must use HTTPS when configured")
+}
 
 android {
     namespace = "com.alalamia.aicommerce"

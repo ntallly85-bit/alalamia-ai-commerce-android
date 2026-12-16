@@ -55,7 +55,9 @@ android:usesCleartextTraffic="true"
 
 ### 2. Release APK
 
-CI الحالي يبني Debug فقط. ينقصه:
+أضيف حارس Gradle يمنع بناء Release إذا كان `backendBaseUrl` يستخدم HTTP، كما أضيف إلى CI بناء `assembleRelease` ورفع APK Release غير موقّع للتحقق البنيوي. هذا لا يجعله صالحًا للتوزيع بعد، لأن التوقيع ما زال مطلوبًا.
+
+ينقص التوزيع النهائي:
 
 - إعداد signing من GitHub Secrets أو بيئة توزيع مصرح بها.
 - بناء `assembleRelease`.
@@ -89,7 +91,8 @@ CI الحالي يبني Debug فقط. ينقصه:
 ## إجراءات الإغلاق الأقل تكلفة
 
 1. إبقاء الوضع الحالي للتطوير مع وسمه Debug/LAN-only.
-2. إنشاء Release build type يفرض HTTPS و`usesCleartextTraffic=false` دون تغيير Debug.
+2. استخدام Release build الذي يفرض HTTPS و`usesCleartextTraffic=false` دون تغيير Debug.
 3. إضافة فحص CI ثابت يمنع أسرارًا أو ملفات مفاتيح أو endpoint إنتاجي HTTP.
-4. تشغيل APK Release على جهاز Android فعلي عند توفره.
-5. تنفيذ نسخة واستعادة على بيانات اختبارية فقط.
+4. إضافة مفتاح توقيع عبر Secrets فقط، ثم بناء Release موقع.
+5. تشغيل APK Release على جهاز Android فعلي عند توفره.
+6. تنفيذ نسخة واستعادة على بيانات اختبارية فقط.
