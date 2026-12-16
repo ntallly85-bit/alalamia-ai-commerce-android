@@ -37,6 +37,7 @@ Gradle Wrapper مضمّن في المستودع (Gradle 8.10.2)، فلا حاج�
 - `git diff --check` ناجح في المستودعين.
 - فحص Desktop الحالي: 221 اختبارًا، 220 ناجحًا، 1 متخطٍ اختياري، و0 فاشل.
 - آخر محاولة بناء محلية في بيئة Sandbox توقفت قبل الترجمة بسبب غياب Android SDK (`ANDROID_HOME`/`ANDROID_SDK_ROOT` غير معرفين). لم يُنشأ `local.properties` ولم تتم إضافة بيئة بناء ضخمة للمستودع.
+- تحقق 2026-12-14: ثُبّت JDK 21 وAndroid SDK 35 خارج المستودع (`/tmp/android-sdk`)، ثم نجح `./gradlew test --no-daemon` ونتجت 84 نتيجة اختبار (debug + release، 0 فشل). لم تُضف بيئة البناء إلى Git.
 
 ## غير متحقق بعد
 

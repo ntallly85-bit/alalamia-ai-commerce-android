@@ -56,8 +56,10 @@
 - Windows يخزن hash فقط ويحذف Token عند إبطال الجهاز.
 - فحص Android بتاريخ 2026-12-17: لا توجد `FirebaseMessagingService` أو معالجة فتح إشعار عميل في التطبيق الإداري الحالي؛ دالتا تسجيل وحذف Token بلا مستدعٍ في كود التطبيق.
 - `AlalamiaNotificationListenerService` تقرأ إشعارات WhatsApp المحلية فقط، ولا تمثل مسار استقبال FCM أو إثبات فتح رسالة عميل. لا يحمل عقدها `message_id` أو `delivery_id` موثوقين.
-- إيصالات `Received` و`Opened` غير منفذة: يلزم مسار العميل الحالي وعقد مصادقة وربط الرسالة/التسليم بهوية الجهاز قبل التمديد. لا يُنشأ مسار Backend أو شاشة جديدة، ولا يُرسل FCM Token في إيصال أو سجل، ولا تُستنتج حالة `Delivered` من قبول المزود.
-- الاختبارات الأمنية المركزة موجودة في مستودع Windows في `tests/stage-11-acceptance.test.js`.
+- الخادم أصبح يملك عقد الإيصالات: `POST /api/notification-center/receipts` بمصادقة جهاز (`Authorization: Bearer <device-session-token>`) و`delivery_id` و`message_id` و`event` (`received`/`opened`) و`idempotency_key`. يرفض الطلب إن لم يكن الجهاز مالكًا للعميل أو إن لم يكن توكن العميل مربوطًا بهذا الجهاز. لا يُقبل FCM Token في جسم الإيصال.
+- ربط التوكن بالجهاز يتم عند التسجيل: `POST /api/notification-center/tokens` مع `token` و`platform` و`device_id` و`device_token` (جلسة الجهاز). لا يُربط توكن بجهاز دون إثبات جلسة الجهاز وملكيته للعميل.
+- إيصالات `Received` و`Opened` غير منفذة في تطبيق العميل لأن مستودع تطبيق العميل غير موجود في مساحة العمل؛ التطبيق الحالي تطبيق إداري ولا يجوز تحويله إلى تطبيق عميل. المطلوب من تطبيق العميل: استقبال `FirebaseMessagingService`، قراءة `data.message_id` و`data.delivery_id`، إرسال `received` عند الاستلام و`opened` عند فتح الإشعار، بمفتاح idempotency ثابت لكل حدث. لا يُرسل FCM Token في الإيصال أو السجل، ولا تُستنتج حالة `Delivered` من قبول المزود.
+- الاختبارات الأمنية المركزة موجودة في مستودع Windows في `tests/stage-11-acceptance.test.js`، واختبارات الخادم في `FcmReceiptAuthorizerTest` و`FcmReceiptEndpointTest`.
 
 - نسخة الهاتف الحالية تكتشف الخادم تلقائيًا على الشبكة المحلية ثم تسجل الجهاز بمفتاح Keystore عند أول فتح، وتعيد الاتصال تلقائيًا عند تغير الشبكة أو إعادة التشغيل. لا تعرض حقول عنوان أو كلمة مرور.
 - لا تظهر نافذة صلاحية عند التثبيت لأن `INTERNET` صلاحية عادية؛ طلب التسجيل يحدث عند تشغيل التطبيق، ويظهر الجهاز في Windows بحالة `pending` حتى اعتماده.
