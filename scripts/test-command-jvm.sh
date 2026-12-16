@@ -28,19 +28,30 @@ build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 main=app/src/main/java/com/alalamia/aicommerce
 suite=app/src/test/java/com/alalamia/aicommerce
-case "${1:-all}" in
-  signature) components=(SignedCommandVerifier) ;;
-  journal) components=(CommandExecutionJournal) ;;
-  all) components=(SignedCommandVerifier CommandExecutionJournal) ;;
-  *) echo 'Usage: test-command-jvm.sh [signature|journal|all]' >&2; exit 2 ;;
-esac
-sources=()
+main_sources=()
+test_sources=()
 tests=()
-for component in "${components[@]}"; do
-  sources+=("$main/$component.kt" "$suite/${component}Test.kt")
-  tests+=("com.alalamia.aicommerce.${component}Test")
-done
+add() { # <test name> <main component...>
+  local name="$1"; shift
+  for component in "$@"; do main_sources+=("$main/$component.kt"); done
+  test_sources+=("$suite/${name}Test.kt")
+  tests+=("com.alalamia.aicommerce.${name}Test")
+}
+case "${1:-all}" in
+  signature) add SignedCommandVerifier SignedCommandVerifier ;;
+  journal) add CommandExecutionJournal CommandExecutionJournal ;;
+  # The reporter case also compiles the journal to prove the two stores stay separate.
+  reporter) add CommandResultReporter CommandExecutionJournal CommandResultOutbox CommandResultReporter ;;
+  all)
+    add SignedCommandVerifier SignedCommandVerifier
+    add CommandExecutionJournal CommandExecutionJournal
+    add CommandResultReporter CommandExecutionJournal CommandResultOutbox CommandResultReporter
+    ;;
+  *) echo 'Usage: test-command-jvm.sh [signature|journal|reporter|all]' >&2; exit 2 ;;
+esac
+# Deduplicate main sources so "all" compiles each file once.
+mapfile -t main_sources < <(printf '%s\n' "${main_sources[@]}" | awk '!seen[$0]++')
 java -cp "$gradle_lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -jvm-target 17 -classpath "$classpath" -d "$build/classes" \
-  "${sources[@]}"
+  "${main_sources[@]}" "${test_sources[@]}"
 java -cp "$build/classes:app/src/test/resources:$classpath" org.junit.runner.JUnitCore "${tests[@]}"

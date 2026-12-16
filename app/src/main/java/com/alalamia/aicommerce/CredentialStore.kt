@@ -18,15 +18,16 @@ class CredentialStore(context: Context) {
         saveSlot("credential", credential)
     }
 
-    fun saveSlot(slot: String, value: String) {
+    /** Returns true only after the encrypted value is committed to disk (synchronous commit). */
+    fun saveSlot(slot: String, value: String): Boolean {
         require(value.isNotBlank())
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val encrypted = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
-        preferences.edit()
+        return preferences.edit()
             .putString("${slot}_ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
             .putString("${slot}_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .apply()
+            .commit()
     }
 
     fun read(): String? {
@@ -47,12 +48,12 @@ class CredentialStore(context: Context) {
         }.getOrNull()
     }
 
-    fun clear() {
-        preferences.edit().clear().apply()
+    fun clear(): Boolean {
+        return preferences.edit().clear().commit()
     }
 
-    fun clearSlot(slot: String) {
-        preferences.edit().remove("${slot}_ciphertext").remove("${slot}_iv").apply()
+    fun clearSlot(slot: String): Boolean {
+        return preferences.edit().remove("${slot}_ciphertext").remove("${slot}_iv").commit()
     }
 
     private fun key(): SecretKey {
