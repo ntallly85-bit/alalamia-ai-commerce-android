@@ -19,6 +19,7 @@ import java.security.spec.ECGenParameterSpec
  * to verify refresh challenges, so a stolen token cannot be replayed from another device.
  */
 class DeviceIdentity(context: Context) {
+    private val appContext = context.applicationContext
     private val preferences = context.getSharedPreferences("device_identity", Context.MODE_PRIVATE)
 
     /**
@@ -27,7 +28,7 @@ class DeviceIdentity(context: Context) {
      */
     fun installId(): String {
         preferences.getString(KEY_DEVICE_ID, null)?.takeIf { it.isNotBlank() }?.let { return it }
-        val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        val androidId = Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID)
             ?.trim()
             ?.takeIf { it.isNotBlank() && it != "9774d56d682e549c" }
         val stableId = androidId?.let { "android-$it" }
