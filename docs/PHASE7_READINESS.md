@@ -29,6 +29,8 @@ Workflow Android يملك `permissions: contents: read` و`concurrency`، وين
 
 `https://github.com/ntallly85-bit/alalamia-ai-commerce-android/actions/runs/49853922068`
 
+أضيف `scripts/release-security-check.sh` إلى CI قبل البناء. يفشل الفحص عند وجود ملفات مفاتيح أو `.env` متتبعة، أو مفاتيح خاصة/رموز ثابتة، أو تفعيل Cleartext صراحة في Manifest الأساسي.
+
 ## Blocked / يحتاج إجراء قبل الإنتاج
 
 ### 1. Cleartext traffic — عولج كوديًا، وبقي تحقق Release

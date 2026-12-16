@@ -56,6 +56,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Release security guard
+        run: |
+          chmod +x scripts/release-security-check.sh
+          scripts/release-security-check.sh
+
       - name: Test and build debug APK
         run: |
           chmod +x gradlew
