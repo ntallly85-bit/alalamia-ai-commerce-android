@@ -28,7 +28,19 @@ build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 main=app/src/main/java/com/alalamia/aicommerce
 suite=app/src/test/java/com/alalamia/aicommerce
+case "${1:-all}" in
+  signature) components=(SignedCommandVerifier) ;;
+  journal) components=(CommandExecutionJournal) ;;
+  all) components=(SignedCommandVerifier CommandExecutionJournal) ;;
+  *) echo 'Usage: test-command-jvm.sh [signature|journal|all]' >&2; exit 2 ;;
+esac
+sources=()
+tests=()
+for component in "${components[@]}"; do
+  sources+=("$main/$component.kt" "$suite/${component}Test.kt")
+  tests+=("com.alalamia.aicommerce.${component}Test")
+done
 java -cp "$gradle_lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -jvm-target 17 -classpath "$classpath" -d "$build/classes" \
-  "$main/SignedCommandVerifier.kt" "$suite/SignedCommandVerifierTest.kt"
-java -cp "$build/classes:app/src/test/resources:$classpath" org.junit.runner.JUnitCore com.alalamia.aicommerce.SignedCommandVerifierTest
+  "${sources[@]}"
+java -cp "$build/classes:app/src/test/resources:$classpath" org.junit.runner.JUnitCore "${tests[@]}"

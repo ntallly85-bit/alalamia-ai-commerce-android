@@ -28,6 +28,10 @@ import java.util.concurrent.TimeUnit
 class CommandRunner(private val context: Context) {
     private val prefs = context.getSharedPreferences(AndroidSyncJobService.PREFS, Context.MODE_PRIVATE)
     private val store = CredentialStore(context)
+    private val journal = CommandExecutionJournal(
+        { prefs.getString(KEY_EXECUTED, "{}") },
+        { prefs.edit().putString(KEY_EXECUTED, it).commit() }
+    )
 
     fun runOnce(endpoint: ConnectionManager.Endpoint, token: String, client: DeviceApiClient): Int {
         val secret = ensureKey(endpoint, token, client)
@@ -60,12 +64,12 @@ class CommandRunner(private val context: Context) {
     private fun handle(item: JSONObject, secret: String, endpoint: ConnectionManager.Endpoint, token: String, client: DeviceApiClient): Boolean {
         val id = item.optString("id")
         if (id.isBlank()) return false
-        val known = executed().optString(id).takeIf { it.isNotBlank() }
+        val known = journal.get(id)
         if (known != null) {
-            if (known.contains("\"executing\"")) {
+            if (known.optString("status") == "executing") {
                 reportPayload(endpoint, token, client, id, resultPayload("failed", Instant.now().toString(), null, "UNCERTAIN_EXECUTION", "انقطع التنفيذ قبل تأكيد النتيجة؛ لم تُعد المحاولة لمنع التكرار."))
             } else {
-                reportPayload(endpoint, token, client, id, JSONObject(known))
+                reportPayload(endpoint, token, client, id, known)
             }
             return false
         }
@@ -79,8 +83,9 @@ class CommandRunner(private val context: Context) {
             return false
         }
 
+        // A successful synchronous disk write is required before any external effect.
+        if (!journal.begin(id, startedAt)) return false
         runCatching { client.acknowledgeCommand(endpoint, token, id) }
-        markExecuted(id, JSONObject().put("status", "executing").put("startedAt", startedAt))
         val capability = item.optString("capability")
         // Execute exactly the signed canonical payload, not a separately supplied copy.
         val params = JSONObject(item.optString("paramsCanonical"))
@@ -250,16 +255,8 @@ class CommandRunner(private val context: Context) {
     private fun errorResult(code: String, message: String) =
         JSONObject().put("ok", false).put("error", JSONObject().put("code", code).put("message", message))
 
-    private fun executed(): JSONObject = runCatching { JSONObject(prefs.getString(KEY_EXECUTED, "{}") ?: "{}") }.getOrDefault(JSONObject())
-
     private fun markExecuted(id: String, payload: JSONObject) {
-        val current = executed()
-        current.put(id, payload.toString())
-        while (current.length() > 50) {
-            val first = current.keys().next()
-            current.remove(first)
-        }
-        prefs.edit().putString(KEY_EXECUTED, current.toString()).apply()
+        journal.record(id, payload)
     }
 
     private fun appVersion(): String =
