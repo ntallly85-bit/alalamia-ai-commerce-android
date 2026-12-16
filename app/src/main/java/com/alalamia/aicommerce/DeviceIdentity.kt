@@ -4,16 +4,16 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.provider.Settings
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
-import java.util.UUID
 
 /**
- * Per-install device identity backed by Android Keystore.
+ * Device identity backed by Android's app-scoped ANDROID_ID and Android Keystore.
  *
  * The private key never leaves the keystore; the backend only stores the public key and uses it
  * to verify refresh challenges, so a stolen token cannot be replayed from another device.
@@ -21,9 +21,21 @@ import java.util.UUID
 class DeviceIdentity(context: Context) {
     private val preferences = context.getSharedPreferences("device_identity", Context.MODE_PRIVATE)
 
+    /**
+     * ANDROID_ID is stable across uninstall/reinstall for the same app signing key and user on
+     * Android 8+. The generated fallback is only for unusual devices that do not expose it.
+     */
     fun installId(): String {
-        preferences.getString(KEY_INSTALL_ID, null)?.takeIf { it.isNotBlank() }?.let { return it }
-        return UUID.randomUUID().toString().also { preferences.edit().putString(KEY_INSTALL_ID, it).apply() }
+        preferences.getString(KEY_DEVICE_ID, null)?.takeIf { it.isNotBlank() }?.let { return it }
+        val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && it != "9774d56d682e549c" }
+        val stableId = androidId?.let { "android-$it" }
+            ?: preferences.getString(KEY_FALLBACK_ID, null)?.takeIf { it.isNotBlank() }
+            ?: java.util.UUID.randomUUID().toString().also {
+                preferences.edit().putString(KEY_FALLBACK_ID, it).apply()
+            }
+        return stableId.also { preferences.edit().putString(KEY_DEVICE_ID, it).apply() }
     }
 
     fun publicKeyBase64(): String = Base64.encodeToString(keyPair().public.encoded, Base64.NO_WRAP)
@@ -60,6 +72,7 @@ class DeviceIdentity(context: Context) {
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "alalamia_device_identity_v1"
-        private const val KEY_INSTALL_ID = "install_id"
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_FALLBACK_ID = "fallback_install_id"
     }
 }

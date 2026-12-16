@@ -14,7 +14,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import java.util.UUID
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -197,8 +196,7 @@ class MainActivity : Activity() {
     }
 
     private fun deviceUuid(): String {
-        prefs.getString("device_uuid", null)?.takeIf { it.isNotBlank() }?.let { return it }
-        return UUID.randomUUID().toString().also { prefs.edit().putString("device_uuid", it).apply() }
+        return DeviceIdentity(this).installId()
     }
 
     private fun versionName() = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1.0" }.getOrDefault("0.1.0")
