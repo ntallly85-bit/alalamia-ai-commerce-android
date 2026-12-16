@@ -6,6 +6,7 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.provider.Settings
 
 class AndroidSyncJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
@@ -29,13 +30,13 @@ class AndroidSyncJobService : JobService() {
                     token = again.token
                     return again.token
                 }
-                client.heartbeat(endpoint, token!!, appVersion(), android.os.Build.VERSION.RELEASE ?: "unknown")
+                client.heartbeat(endpoint, token!!, appVersion(), android.os.Build.VERSION.RELEASE ?: "unknown", whatsappAccessibilityEnabled())
                 CommandRunner(this).runOnce(endpoint, token!!, client)
                 val payload = AndroidDataCollector.collect(this, enabled)
                 fun uploadWithRetry(batch: org.json.JSONObject): org.json.JSONObject =
                     runCatching { client.uploadData(endpoint, token!!, batch) }.getOrElse {
                         token = reconnect()
-                        client.heartbeat(endpoint, token!!, appVersion(), android.os.Build.VERSION.RELEASE ?: "unknown")
+                        client.heartbeat(endpoint, token!!, appVersion(), android.os.Build.VERSION.RELEASE ?: "unknown", whatsappAccessibilityEnabled())
                         client.uploadData(endpoint, token!!, batch)
                     }
                 // The backend rejects any kind array over 500 items and bodies over 1 MB,
@@ -66,6 +67,15 @@ class AndroidSyncJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean = true
 
     private fun appVersion() = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1.0" }.getOrDefault("0.1.0")
+
+    private fun whatsappAccessibilityEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_accessibility_services") ?: return false
+        val component = "$packageName/$packageName.WhatsAppAccessibilityService"
+        return enabled.split(':').any {
+            it.equals(component, ignoreCase = true) ||
+                it.equals("$packageName/.WhatsAppAccessibilityService", ignoreCase = true)
+        }
+    }
 
     /** Splits each payload array into batches of at most UPLOAD_CHUNK items, packing equal indexes together. */
     private fun chunkPayload(payload: org.json.JSONObject): List<org.json.JSONObject> {

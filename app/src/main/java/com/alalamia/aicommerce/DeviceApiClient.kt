@@ -41,10 +41,19 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
             .put("pairingCode", pairingCode))
     }
 
-    fun heartbeat(endpoint: ConnectionManager.Endpoint, sessionToken: String, appVersion: String, osVersion: String): JSONObject {
+    fun heartbeat(
+        endpoint: ConnectionManager.Endpoint,
+        sessionToken: String,
+        appVersion: String,
+        osVersion: String,
+        whatsappAccessibilityEnabled: Boolean = false,
+        whatsappAccessibilityPackage: String = WhatsAppAccessibilityPolicy.WHATSAPP_BUSINESS_PACKAGE
+    ): JSONObject {
         return request(endpoint, "/api/v1/android/devices/heartbeat", "POST", JSONObject()
             .put("appVersion", appVersion)
-            .put("osVersion", osVersion), sessionToken)
+            .put("osVersion", osVersion)
+            .put("whatsappAccessibilityEnabled", whatsappAccessibilityEnabled)
+            .put("whatsappAccessibilityPackage", whatsappAccessibilityPackage), sessionToken)
     }
 
     fun uploadData(endpoint: ConnectionManager.Endpoint, sessionToken: String, payload: JSONObject): JSONObject {
