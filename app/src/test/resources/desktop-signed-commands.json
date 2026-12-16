@@ -1,0 +1,47 @@
+{
+  "items": [
+    {
+      "id": "ca0858d7-f98d-474b-b6c5-87787791ef7d",
+      "deviceId": 1,
+      "capability": "device.status",
+      "paramsHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "expiresAt": "2026-12-16T16:39:11.271Z",
+      "nonce": "33cc40e8da24b8359b6b13afa98de389",
+      "params": {},
+      "paramsCanonical": "{}",
+      "signature": "44e690251af575d76eaf2336541bf86c88abf0c5f188dcd5ac53f4cdb9ad7187",
+      "createdAt": "2026-12-16T16:37:11.271Z"
+    },
+    {
+      "id": "fef37b54-b864-4bc0-a66f-00c1f5905db7",
+      "deviceId": 1,
+      "capability": "device.open_app",
+      "paramsHash": "8371cfac01db9b586e0a5427f897dd46c843423af6ffa3147ecacb73b9d7ca1e",
+      "expiresAt": "2026-12-16T16:39:11.273Z",
+      "nonce": "b67a8225553548d1dd3efe088387d6ff",
+      "params": {
+        "app": "settings"
+      },
+      "paramsCanonical": "{\"app\":\"settings\"}",
+      "signature": "f0ed20741c3d2af1dcc665e74a705aeb93d52b7ef5ca1626e95d27df4e22b2e8",
+      "createdAt": "2026-12-16T16:37:11.273Z"
+    },
+    {
+      "id": "0e006ca8-8c0f-47b9-a1bb-7c8d2ce2cb68",
+      "deviceId": 1,
+      "capability": "device.send_sms",
+      "paramsHash": "f7a8d2bd1078b72fdb013fba0d2929b69a38b7e5228bf234a43347e8ff382990",
+      "expiresAt": "2026-12-16T16:47:11.275Z",
+      "nonce": "732a4c5283d4ffb65b5c91876380a763",
+      "params": {
+        "to": "0501234567",
+        "text": "مرحبًا ١٢٣"
+      },
+      "paramsCanonical": "{\"to\":\"0501234567\",\"text\":\"مرحبًا ١٢٣\"}",
+      "signature": "a8aae6e23829a33132981f0ed69285e5a983638a4e8b4727356b9f02f38b83e6",
+      "createdAt": "2026-12-16T16:37:11.275Z"
+    }
+  ],
+  "serverTime": "2026-12-16T16:37:11.279Z",
+  "deviceId": 1
+}

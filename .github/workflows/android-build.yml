@@ -56,10 +56,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build debug APK
+      - name: Test and build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

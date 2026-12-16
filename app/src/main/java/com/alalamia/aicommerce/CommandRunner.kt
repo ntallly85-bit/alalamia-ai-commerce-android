@@ -17,12 +17,9 @@ import android.os.StatFs
 import android.os.SystemClock
 import android.telephony.SmsManager
 import org.json.JSONObject
-import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * Pulls signed command envelopes, verifies them, executes only registered capabilities,
@@ -74,7 +71,7 @@ class CommandRunner(private val context: Context) {
         }
 
         val startedAt = Instant.now().toString()
-        val failure = verify(item, secret)
+        val failure = SignedCommandVerifier.verify(item, secret, prefs.getInt(KEY_DEVICE_ID, -1))
         if (failure != null) {
             val payload = resultPayload("failed", startedAt, null, failure.first, failure.second)
             markExecuted(id, payload)
@@ -86,7 +83,7 @@ class CommandRunner(private val context: Context) {
         markExecuted(id, JSONObject().put("status", "executing").put("startedAt", startedAt))
         val capability = item.optString("capability")
         // Execute exactly the signed canonical payload, not a separately supplied copy.
-        val params = runCatching { JSONObject(item.optString("paramsCanonical")) }.getOrDefault(JSONObject())
+        val params = JSONObject(item.optString("paramsCanonical"))
         val result = runCatching { execute(capability, params) }
             .getOrElse { errorResult("EXECUTION_ERROR", it.message ?: "فشل غير معروف") }
         val ok = result.optBoolean("ok")
@@ -94,33 +91,6 @@ class CommandRunner(private val context: Context) {
         markExecuted(id, payload)
         reportPayload(endpoint, token, client, id, payload)
         return true
-    }
-
-    private fun verify(item: JSONObject, secret: String): Pair<String, String>? {
-        val expectedDevice = prefs.getInt(KEY_DEVICE_ID, -1)
-        if (expectedDevice > 0 && item.optInt("deviceId", -1) != expectedDevice) return "WRONG_DEVICE" to "الأمر غير موجه لهذا الجهاز"
-        val expiresAt = runCatching { Instant.parse(item.optString("expiresAt")) }.getOrNull()
-            ?: return "INVALID_EXPIRY" to "وقت انتهاء الأمر غير صالح"
-        if (expiresAt.isBefore(Instant.now())) return "EXPIRED" to "انتهت صلاحية الأمر"
-        val canonicalParams = item.optString("paramsCanonical")
-        val paramsHash = item.optString("paramsHash")
-        if (canonicalParams.isBlank() || paramsHash.isBlank() || sha256(canonicalParams) != paramsHash) {
-            return "INVALID_PARAMS" to "حمولة الأمر غير مطابقة للتوقيع"
-        }
-        val canonical = listOf(
-            "ALAMIA-CMD1",
-            item.optString("id"),
-            item.optInt("deviceId", -1).toString(),
-            item.optString("capability"),
-            paramsHash,
-            item.optString("expiresAt"),
-            item.optString("nonce")
-        ).joinToString("\n")
-        val expected = hmac(secret, canonical)
-        if (!MessageDigest.isEqual(expected.toByteArray(), item.optString("signature").toByteArray())) {
-            return "INVALID_SIGNATURE" to "توقيع الأمر غير صالح"
-        }
-        return null
     }
 
     private fun execute(capability: String, params: JSONObject): JSONObject = when (capability) {
@@ -290,15 +260,6 @@ class CommandRunner(private val context: Context) {
             current.remove(first)
         }
         prefs.edit().putString(KEY_EXECUTED, current.toString()).apply()
-    }
-
-    private fun sha256(value: String): String =
-        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-
-    private fun hmac(secret: String, value: String): String {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
-        return mac.doFinal(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 
     private fun appVersion(): String =
