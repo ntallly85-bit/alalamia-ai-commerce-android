@@ -130,3 +130,13 @@
 > **External production acceptance: Blocked/Deferred حسب الجدول أعلاه**
 
 لا توجد فجوة كود محلية مثبتة قبل هذه الاختبارات الخارجية تستدعي إعادة بناء الوظائف المسجلة كمكتملة.
+
+
+## نتيجة Android Build بعد إصلاح Lint — 2026-12-16
+
+- **الحالة:** `PARTIAL` للبناء، و`BLOCKED` لاختبار Release الكامل.
+- **الدليل:** Workflow `49871918652` على Commit `1b323fb6a08285f2ad20462bfdcdee765ba76019` انتهى `success`، ونجح Job `Assemble debug APK` بما يشمل `testDebugUnitTest` و`lintDebug` و`assembleDebug` وبناء Release غير موقع.
+- **Artifacts:** `app-debug-apk/app-debug.apk` و`app-release-unsigned-apk/app-release-unsigned.apk` و`android-apk-evidence`.
+- **SHA256:** Release غير موقع `87b821a151852e96f3d3506712cc2bb121656b279f8d81461857fff22319a4ff`، وDebug `3b563d0e9460a7c227ae881202d736c21b1f32bcae8ed77e8cafabdfc83aad58`.
+- **القيود المثبتة:** `release_signing=unsigned-unless-configured`، و`backend_external_url=none`، و`device_tests=not-run-no-android-device-or-emulator`. لذلك لا يثبت هذا التشغيل وجود توقيع Release صالحًا، ولا التثبيت أو التشغيل على جهاز، ولا الاتصال بعنوان HTTPS خارجي.
+- **الإصلاح المنفذ:** إضافة `uses-feature` اختياري للهاتف في `app/src/main/AndroidManifest.xml` لمعالجة خطأ Lint `PermissionImpliesUnsupportedChromeOsHardware` دون تغيير الصلاحيات أو إرسال رسائل.
