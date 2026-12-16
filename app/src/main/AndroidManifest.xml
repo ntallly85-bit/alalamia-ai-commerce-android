@@ -23,7 +23,7 @@
     <application
         android:allowBackup="false"
         android:label="Alalamia AI Commerce"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="@bool/uses_cleartext_traffic"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
         <activity android:name=".MainActivity" android:exported="true">

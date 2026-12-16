@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Secure default: production and release builds must use HTTPS. -->
+    <bool name="uses_cleartext_traffic">false</bool>
+</resources>

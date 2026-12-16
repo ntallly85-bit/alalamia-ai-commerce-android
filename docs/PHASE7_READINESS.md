@@ -31,15 +31,20 @@ Workflow Android يملك `permissions: contents: read` و`concurrency`، وين
 
 ## Blocked / يحتاج إجراء قبل الإنتاج
 
-### 1. Cleartext traffic
+### 1. Cleartext traffic — عولج كوديًا، وبقي تحقق Release
 
-`app/src/main/AndroidManifest.xml` يضبط:
+كان `app/src/main/AndroidManifest.xml` يضبط:
 
 ```xml
 android:usesCleartextTraffic="true"
 ```
 
-هذا مقبول فقط لاتصال LAN التطويري الحالي، لكنه غير مقبول كإعداد إنتاج عام. يجب قبل Release تحديد سياسة واضحة:
+تم تعديل الإعداد ليستخدم موردًا آمنًا:
+
+- `main/res/values/security.xml`: القيمة `false`، وهي القيمة الافتراضية ولقطع Release.
+- `debug/res/values/security.xml`: القيمة `true` فقط لتطوير LAN المحلي الموثق.
+
+كان الإعداد السابق مقبولًا فقط لاتصال LAN التطويري، لكنه غير مقبول كإعداد إنتاج عام. بقي تحقق Release الفعلي مؤجلًا إلى CI/جهاز مناسب:
 
 - جعلها `false` في إصدار الإنتاج.
 - استخدام HTTPS للبوابة الخارجية.
