@@ -99,6 +99,7 @@
 
 - تشغيل Windows `49864323870` المرتبط بـCommit `a893734127da904338393887d6d2fd3e49ab3b31` انتهى بحالة `cancelled`. أُلغي Job `Windows installer` قبل بدء أي خطوة، كما أُلغيت اختبارات Node وE2E في التشغيل نفسه، بسبب سياسة `concurrency` التي تلغي التشغيل الأقدم عند وصول Commit أحدث. لم توجد Artifacts، لذلك لا يوجد دليل Portable أو Installer أو SHA256، وبقي `Windows/Electron` بحالة `Deferred`.
 - تشغيل k6 `49864369026` المرتبط بـCommit `d304149e4ede0eed9f83bad9d23727970e0c8d85` انتهى بنجاح. الدليل: Job `Local k6 smoke load test` نجح، وArtifact `k6-local-smoke-evidence` احتوى سجل الخدمة. شغّل الاختبار 2 VUs لمدة 10 ثوانٍ، وأنجز 100 طلبًا و100 دورة، بنسبة فشل HTTP `0.00%`، ونجاح checks بنسبة `100%` (`200/200`). كان `p(95)` لزمن HTTP `1.3ms` مقابل حد `500ms`، وتحقق كل من `health returns 200` و`health response is JSON`. هذا يثبت smoke load محليًا فقط، وليس تحمل بوابة HTTPS أو Backend Laravel إنتاجي.
+- في Android Commit `29e050ae25cd72a06954c03b80b8e3d05c3a5ea7` تم تحسين Workflow القائم ليشغّل `testDebugUnitTest` و`lintDebug` و`assembleDebug`، ويبني Release غير موقع وفق حارس HTTPS، ويرفع APKs وملف SHA256 وmetadata يوضح أن اختبارات الجهاز غير منفذة. بدأ التشغيل `49865782949` وحالته عند التوثيق `queued`; لذلك لم تُسجل نتيجة بناء جديدة بعد، ولم تتغير حالة `APK Release` أو اختبارات الجهاز.
 
 ## شروط الانتقال
 
