@@ -60,6 +60,9 @@
 - ربط التوكن بالجهاز يتم عند التسجيل: `POST /api/notification-center/tokens` مع `token` و`platform` و`device_id` و`device_token` (جلسة الجهاز). لا يُربط توكن بجهاز دون إثبات جلسة الجهاز وملكيته للعميل.
 - إيصالات `Received` و`Opened` غير منفذة في تطبيق العميل لأن مستودع تطبيق العميل غير موجود في مساحة العمل؛ التطبيق الحالي تطبيق إداري ولا يجوز تحويله إلى تطبيق عميل. المطلوب من تطبيق العميل: استقبال `FirebaseMessagingService`، قراءة `data.message_id` و`data.delivery_id`، إرسال `received` عند الاستلام و`opened` عند فتح الإشعار، بمفتاح idempotency ثابت لكل حدث. لا يُرسل FCM Token في الإيصال أو السجل، ولا تُستنتج حالة `Delivered` من قبول المزود.
 - الاختبارات الأمنية المركزة موجودة في مستودع Windows في `tests/stage-11-acceptance.test.js`، واختبارات الخادم في `FcmReceiptAuthorizerTest` و`FcmReceiptEndpointTest`.
+- التشديد الحالي على الخادم: `NCP_FCM_REQUIRE_DEVICE_BINDING=true` يمنع أي Token غير مربوط بجهاز عميل نشط ومصادق، و`NCP_FCM_REQUIRE_DEVICE_LINK_FOR_RECEIPTS=true` يمنع إيصالًا من جهاز لا يملك الربط نفسه. كل التوكنات القديمة غير المربوطة أصبحت غير مؤهلة.
+- جسر Laravel `notifications.fcm.send` يرفض الإرسال الحي دون `plan_id` و`campaign_id` و`approved_by` و`approved_at` و`live_confirmed_by` و`live_confirmed_at`، ويسجل مطالبة الموافقة في `ncp_audit_logs` قبل أي محاولة إرسال. لا يُرسل أي Token في سجل التدقيق.
+- لا يزال إرسال FCM الحي محجوبًا حتى يتوفر تطبيق العميل الذي يستقبل `FirebaseMessagingService` ويرسل إيصالي `received` و`opened`. التطبيق الإداري الحالي لا يصلح بديلًا.
 
 - نسخة الهاتف الحالية تكتشف الخادم تلقائيًا على الشبكة المحلية ثم تسجل الجهاز بمفتاح Keystore عند أول فتح، وتعيد الاتصال تلقائيًا عند تغير الشبكة أو إعادة التشغيل. لا تعرض حقول عنوان أو كلمة مرور.
 - لا تظهر نافذة صلاحية عند التثبيت لأن `INTERNET` صلاحية عادية؛ طلب التسجيل يحدث عند تشغيل التطبيق، ويظهر الجهاز في Windows بحالة `pending` حتى اعتماده.
