@@ -86,6 +86,15 @@
 - نجح `npm run package:win` على Linux في إنشاء `release/AlalamiaAI-win32-x64` بحجم تقريبي 290MB للـCommit `1d8306b89c7130ab7c2942f11d6751a374d7af2b`. بصمة tar للأثر المحلي: `c9f826b56c1f7469efa67bcee23fe456570bdd6c96bff69328e3e9eb6656e3d1`. هذا يثبت إنشاء حزمة `win32` فقط، ولا يثبت تشغيل Windows أو بناء Installer عبر NSIS؛ لذلك بقي `Windows/Electron` بحالة `Deferred`.
 - ما زالت الأدوات `adb`, `k6`, `makensis`, `wine`, و`Android sdkmanager` غير متاحة، و`ANDROID_HOME` غير مضبوط. لم تُنفذ اختبارات جهاز أو حمل أو Installer، ولم تتغير أي حالة إلى `Passed`.
 
+## نتيجة تجهيز CI الخارجي — 2026-12-16
+
+- في Desktop Commit `a893734127da904338393887d6d2fd3e49ab3b31` تم تحسين Workflow الموجود أصلًا على `windows-latest` ليشغّل `npm test` على Windows، ويبني الحزمة وInstaller، ويرفع portable app وInstaller وملفات SHA256/قائمة الملفات كـArtifacts. هذا إعداد قابل للتنفيذ على Runner فقط؛ لا يثبت نجاحه قبل اكتمال تشغيل GitHub Actions.
+- في Desktop Commit `d304149e4ede0eed9f83bad9d23727970e0c8d85` أُضيف اختبار k6 محدود على `/health` المحلي فقط: VUs=2 لمدة 10 ثوانٍ، بقراءة HTTP فقط، وبقاعدة بيانات مؤقتة داخل Runner. يرفع سجل الخدمة كدليل. بدأ تشغيل GitHub Actions بالمعرّف `49864369026` وحالته عند التوثيق `pending`؛ لذلك لم تُصنّف نتيجة الحمل `Passed`.
+- بدأ أيضًا تشغيل Workflow Commit `a893734127da904338393887d6d2fd3e49ab3b31` بالمعرّف `49864323870` وحالته عند التوثيق `in_progress`. لا يوجد بعد دليل مكتمل لتثبيت Windows أو تشغيله، لذلك بقي `Windows/Electron` بحالة `Deferred`.
+- فشل خيار Cloudflare Quick Tunnel من ناحية التجهيز المحلي لأن `cloudflared` غير مثبت، ولا توجد خدمة اختبار مخصصة أو تصريح لنشر واجهة الإدارة على الإنترنت. لم يُفتح نفق عام ولم تُكشف أي خدمة أو أسرار.
+- لا يوجد Android SDK أو `adb` أو محاكي أو جهاز USB ظاهر، ولا `ANDROID_HOME`. لذلك لا يمكن ربط جهاز Android من Sandbox؛ يلزم تدخل المستخدم عبر جهاز/محاكي متاح أو Runner Android مخصص.
+- لا يوجد `docker` أو `composer`، لذلك لا يمكن إنشاء Laravel Sandbox محلي حقيقي في هذه البيئة. PHP CLI متاح للفحص النحوي فقط، ولا توجد قاعدة Laravel أو بيانات طلبات اختبارية؛ بقي `Store Bridge الحي` بحالة `Blocked`.
+
 ## شروط الانتقال
 
 لا تُحوّل أي حالة إلى `Passed` إلا بعد حفظ سجل الاختبار الذي يتضمن البيئة، الإصدار، الأمر أو الرسالة التجريبية، النتيجة، ووقت التنفيذ. لا تُستخدم بيانات إنتاج ولا مستلمون حقيقيون في اختبار SMS أو WhatsApp.
