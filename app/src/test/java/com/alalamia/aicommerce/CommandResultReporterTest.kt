@@ -86,6 +86,46 @@ class CommandResultReporterTest {
         assertEquals(0, disk.outbox().size())
     }
 
+    @Test fun failedRemovalKeepsTheReportAndRequiresAnotherCycle() {
+        val disk = Disk()
+        val wire = Wire().apply {
+            respond = { id -> disk.writable.set(0); desktopAccepted(id) }
+        }
+        assertFalse(CommandResultReporter(disk.outbox(), wire::send).report("cmd-1", result()))
+        assertEquals(1, disk.outbox().size())
+        disk.writable.set(1)
+        wire.respond = { desktopAccepted(it, duplicate = true) }
+        assertEquals(1, CommandResultReporter(disk.outbox(), wire::send).retry())
+        assertEquals(2, wire.sent.size)
+        assertEquals(0, disk.outbox().size())
+    }
+
+    @Test fun removalExceptionLeavesTheReportQueuedWithoutAbortingRetry() {
+        var disk = "{}"
+        var failRemoval = false
+        val outbox = CommandResultOutbox({ disk }, { next ->
+            if (failRemoval) throw IllegalStateException("test disk failure")
+            disk = next
+            true
+        })
+        outbox.put("cmd-1", result())
+        failRemoval = true
+        assertEquals(0, CommandResultReporter(outbox) { id, _ -> desktopAccepted(id) }.retry())
+        assertEquals(1, outbox.size())
+        failRemoval = false
+        assertEquals(1, CommandResultReporter(outbox) { id, _ -> desktopAccepted(id, duplicate = true) }.retry())
+        assertEquals(0, outbox.size())
+    }
+
+    @Test fun explicitlyUnsuccessfulEnvelopeNeverReleasesTheReport() {
+        for (ok in listOf(false, "true", 1)) {
+            val disk = Disk()
+            val wire = Wire().apply { respond = { desktopAccepted(it).put("ok", ok) } }
+            assertFalse(CommandResultReporter(disk.outbox(), wire::send).report("cmd-1", result()))
+            assertEquals(1, disk.outbox().size())
+        }
+    }
+
     @Test fun mismatchedCommandIdKeepsTheReportQueued() {
         val disk = Disk()
         val wire = Wire().apply { respond = { desktopAccepted("some-other-command") } }

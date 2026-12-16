@@ -18,7 +18,7 @@ internal class CommandResultReporter(
     private val lock = Any()
     private val attempted = HashSet<String>()
 
-    /** Resends everything still queued, each id at most once. Returns the number accepted. */
+    /** Resends each queued id at most once. Counts only accepted reports durably removed. */
     fun retry(): Int {
         var accepted = 0
         // An unreadable outbox fails closed: nothing is sent and nothing is discarded.
@@ -31,8 +31,8 @@ internal class CommandResultReporter(
 
     /**
      * Durably queues [payload] for [id] before the first send, then reports it.
-     * Returns true only when Desktop accepted the result. An id already attempted in this
-     * cycle is skipped and returns false.
+     * Returns true only when Desktop accepted the result and local removal committed.
+     * An id already attempted in this cycle is skipped and returns false.
      */
     fun report(id: String, payload: JSONObject): Boolean {
         synchronized(lock) {
@@ -57,8 +57,8 @@ internal class CommandResultReporter(
     private fun deliver(id: String, payload: JSONObject): Boolean {
         val response = runCatching { send(id, payload) }.getOrNull() ?: return false
         if (!accepted(response, id)) return false
-        outbox.remove(id)
-        return true
+        // Failed cleanup leaves the result queued for an idempotent retry next cycle.
+        return runCatching { outbox.remove(id) }.getOrDefault(false)
     }
 
     companion object {
@@ -68,6 +68,9 @@ internal class CommandResultReporter(
          * Only that explicit acceptance for this exact command releases the queued report.
          */
         fun accepted(response: JSONObject, id: String): Boolean {
+            // Keep the existing unwrapped response compatibility, but never accept an
+            // envelope that explicitly reports failure or has a malformed success flag.
+            if (response.has("ok") && response.opt("ok") != true) return false
             val data = response.optJSONObject("data") ?: response
             val commandId = data.opt("commandId")?.toString() ?: return false
             return data.opt("accepted") == true && commandId == id
