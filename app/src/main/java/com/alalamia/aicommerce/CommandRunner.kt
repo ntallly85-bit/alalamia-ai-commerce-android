@@ -20,6 +20,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Pulls signed command envelopes, verifies them, executes only registered capabilities,
@@ -179,12 +180,15 @@ class CommandRunner(private val context: Context) {
         val to = params.optString("to")
         val text = params.optString("text")
         if (to.isBlank() || text.isBlank()) return errorResult("INVALID_INPUT", "الرقم والنص مطلوبان")
+        val sms = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
+        val parts = sms.divideMessage(text)
         val action = "com.alalamia.aicommerce.SMS_SENT.${System.currentTimeMillis()}"
-        val latch = CountDownLatch(1)
-        var resultCode = Activity.RESULT_CANCELED
+        val latch = CountDownLatch(parts.size)
+        val failed = AtomicBoolean(false)
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(receiverContext: Context?, intent: Intent?) {
-                resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
+                val resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
+                if (resultCode != Activity.RESULT_OK) failed.set(true)
                 latch.countDown()
             }
         }
@@ -194,22 +198,25 @@ class CommandRunner(private val context: Context) {
             context.registerReceiver(receiver, IntentFilter(action))
         }
         return try {
-            val sent = PendingIntent.getBroadcast(
-                context,
-                action.hashCode(),
-                Intent(action).setPackage(context.packageName),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val sms = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
-            sms.sendTextMessage(to, null, text, sent, null)
-            if (!latch.await(20, TimeUnit.SECONDS)) {
-                errorResult("SMS_CONFIRMATION_TIMEOUT", "لم يصل تأكيد من نظام الهاتف خلال 20 ثانية؛ قد تكون الرسالة أُرسلت.").also {
+            val sentIntents = ArrayList<PendingIntent>()
+            for (index in parts.indices) {
+                sentIntents.add(PendingIntent.getBroadcast(
+                    context,
+                    action.hashCode() + index,
+                    Intent(action).setPackage(context.packageName),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                ))
+            }
+            if (parts.size == 1) sms.sendTextMessage(to, null, parts[0], sentIntents[0], null)
+            else sms.sendMultipartTextMessage(to, null, parts, sentIntents, null)
+            if (!latch.await(30, TimeUnit.SECONDS)) {
+                errorResult("SMS_CONFIRMATION_TIMEOUT", "لم يصل تأكيد من نظام الهاتف خلال 30 ثانية؛ قد تكون الرسالة أُرسلت.").also {
                     it.optJSONObject("error")?.put("mayHaveSent", true)
                 }
-            } else if (resultCode == Activity.RESULT_OK) {
-                ok(JSONObject().put("dispatched", true).put("sent", true).put("delivery", "dispatched").put("messageId", "sms-${System.currentTimeMillis()}"))
+            } else if (!failed.get()) {
+                ok(JSONObject().put("dispatched", true).put("sent", true).put("delivery", "dispatched").put("parts", parts.size).put("messageId", "sms-${System.currentTimeMillis()}"))
             } else {
-                errorResult("SMS_SEND_FAILED", "رفض نظام الهاتف الإرسال (رمز $resultCode)")
+                errorResult("SMS_SEND_FAILED", "رفض نظام الهاتف إرسال جزء من الرسالة")
             }
         } catch (error: Throwable) {
             errorResult("SMS_SEND_FAILED", error.message ?: "فشل إرسال SMS")
