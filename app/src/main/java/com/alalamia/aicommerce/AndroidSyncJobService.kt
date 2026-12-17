@@ -8,6 +8,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
 
+/**
+ * Android transport polling only.
+ *
+ * The central backend owns commands, approvals, tasks and schedules. This
+ * service only asks the Android OS to retry transport work and delegates the
+ * signed command envelope to CommandRunner.
+ */
 class AndroidSyncJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
@@ -55,9 +62,9 @@ class AndroidSyncJobService : JobService() {
                 if (retry) {
                     val attempt = prefs.getInt(KEY_RETRY, 0).coerceAtMost(5)
                     prefs.edit().putInt(KEY_RETRY, attempt + 1).apply()
-                    schedule(this, backoffMs(attempt))
+                    requestSync(this, backoffMs(attempt))
                 } else {
-                    schedule(this, COMMAND_POLL_MS)
+                    requestSync(this, COMMAND_POLL_MS)
                 }
             }
         }.start()
@@ -119,7 +126,7 @@ class AndroidSyncJobService : JobService() {
 
         fun backoffMs(attempt: Int): Long = (15_000L * (1L shl attempt.coerceIn(0, 5))).coerceAtMost(15 * 60_000L)
 
-        fun schedule(context: Context, delayMs: Long = 5_000L) {
+        fun requestSync(context: Context, delayMs: Long = 5_000L) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
             val info = JobInfo.Builder(4711, ComponentName(context, AndroidSyncJobService::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)

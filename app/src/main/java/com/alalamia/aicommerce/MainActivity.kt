@@ -86,10 +86,10 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }, match())
         root.addView(Button(this).apply { text = "إعادة الاتصال"; setOnClickListener { bootstrap() } }, match())
-        root.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.schedule(this@MainActivity, 0L); sync.text = "المزامنة: تمت الجدولة بعد الاتصال" } }, match())
+        root.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.requestSync(this@MainActivity, 0L); sync.text = "المزامنة: طُلب تشغيلها عبر النظام المركزي" } }, match())
         commandsStatus = text("الأوامر: بانتظار الربط")
         root.addView(commandsStatus)
-        root.addView(Button(this).apply { text = "فحص أوامر الهاتف الآن"; setOnClickListener { AndroidSyncJobService.schedule(this@MainActivity, 0L); commandsStatus.text = "الأوامر: تمت جدولة الفحص" } }, match())
+        root.addView(Button(this).apply { text = "فحص أوامر الهاتف الآن"; setOnClickListener { AndroidSyncJobService.requestSync(this@MainActivity, 0L); commandsStatus.text = "الأوامر: طُلب فحصها عبر بروتوكول الخادم" } }, match())
         status = text("الحالة: جاري البحث عن الخادم والاتصال التلقائي…", 14f)
         root.addView(status)
         refreshPermissions()
@@ -121,7 +121,7 @@ class MainActivity : Activity() {
                 status.text = "الحالة: الجهاز متصل ومصادق تلقائيًا"
                 sync.text = "المزامنة: بدأت تلقائيًا"
                 pairingPanel.visibility = android.view.View.GONE
-                AndroidSyncJobService.schedule(this, 0L)
+                AndroidSyncJobService.requestSync(this, 0L)
             }
             is ZeroTouchProvisioner.Result.PendingApproval -> {
                 connection.text = "الاتصال: متصل\nالعنوان: ${result.endpoint.baseUrl}"
@@ -163,7 +163,7 @@ class MainActivity : Activity() {
                 check(token.isNotBlank()) { "Backend لم يُصدر جلسة جهاز" }
                 CredentialStore(this).saveSlot("session_token", token)
                 prefs.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, endpoint.baseUrl).apply()
-                AndroidSyncJobService.schedule(this, 0L)
+                AndroidSyncJobService.requestSync(this, 0L)
                 runOnUiThread {
                     pairingPanel.visibility = android.view.View.GONE
                     pairingCode.setText("")
