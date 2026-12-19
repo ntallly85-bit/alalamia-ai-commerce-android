@@ -2,6 +2,7 @@ package com.alalamia.aicommerce
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -25,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var whatsappAccessibilityStatus: TextView
     private lateinit var sync: TextView
     private lateinit var pairingPanel: LinearLayout
+    private lateinit var adminPanel: LinearLayout
+    private lateinit var settingsButton: Button
     private lateinit var pairingCode: android.widget.EditText
     private lateinit var endpointInput: android.widget.EditText
     private val prefs by lazy { getSharedPreferences(AndroidSyncJobService.PREFS, MODE_PRIVATE) }
@@ -55,33 +58,43 @@ class MainActivity : Activity() {
     }
 
     private fun buildView(): ScrollView {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32) }
-        fun text(value: String, size: Float = 16f) = TextView(this).apply { text = value; textSize = size; setPadding(0, 12, 0, 12) }
-        root.addView(text("العالمية AI Commerce", 24f))
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 28) }
+        fun text(value: String, size: Float = 16f) = TextView(this).apply { text = value; textSize = size; setPadding(0, 10, 0, 10) }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        heading.addView(text("العالمية AI Commerce", 22f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        settingsButton = Button(this).apply {
+            text = "⚙"
+            contentDescription = "إعدادات الإدارة"
+            minWidth = 48
+            setOnClickListener { openAdminSettings() }
+        }
+        heading.addView(settingsButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(heading)
         root.addView(text("مزامنة الهاتف الآمنة", 16f))
         connection = text("الاتصال: جاري فحص Backend…")
-        permissions = text("")
         sync = text("المزامنة: لم تبدأ بعد")
+        status = text("الحالة: جاري البحث عن الخادم والاتصال التلقائي…", 14f)
         root.addView(connection)
-        root.addView(permissions)
         root.addView(sync)
+        root.addView(status)
+
+        adminPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+        adminPanel.addView(text("إعدادات وإدارة تطبيق العمليات", 19f))
+        adminPanel.addView(Button(this).apply { text = "تغيير كلمة مرور الإعدادات"; setOnClickListener { showChangePasswordDialog() } }, match())
         pairingPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         pairingPanel.addView(text("بعد اعتماد المدير من لوحة التحكم، أدخل كود الاقتران هنا لإتمام الربط:", 14f))
-        pairingCode = android.widget.EditText(this).apply {
-            hint = "كود الاقتران (مثال: ABCD-2345)"
-            setSingleLine()
-        }
+        pairingCode = android.widget.EditText(this).apply { hint = "كود الاقتران (مثال: ABCD-2345)"; setSingleLine() }
         pairingPanel.addView(pairingCode, match())
         pairingPanel.addView(Button(this).apply { text = "ربط الجهاز بالكود"; setOnClickListener { submitPairing() } }, match())
         pairingPanel.visibility = android.view.View.GONE
-        root.addView(pairingPanel)
+        adminPanel.addView(pairingPanel)
         endpointInput = android.widget.EditText(this).apply {
             hint = "عنوان الخادم يدويًا (مثال: http://192.168.1.50:4711)"
             setSingleLine()
             setText(prefs.getString(ZeroTouchProvisioner.KEY_MANUAL_ENDPOINT, "") ?: "")
         }
-        root.addView(endpointInput, match())
-        root.addView(Button(this).apply {
+        adminPanel.addView(endpointInput, match())
+        adminPanel.addView(Button(this).apply {
             text = "حفظ عنوان الخادم وإعادة الاتصال"
             setOnClickListener {
                 val value = endpointInput.text.toString().trim().trimEnd('/')
@@ -90,26 +103,121 @@ class MainActivity : Activity() {
                 bootstrap()
             }
         }, match())
-        root.addView(Button(this).apply { text = "منح أذونات قراءة البيانات"; setOnClickListener { requestDataPermissions() } }, match())
+        permissions = text("")
+        adminPanel.addView(permissions)
+        adminPanel.addView(Button(this).apply { text = "منح أذونات قراءة البيانات"; setOnClickListener { requestDataPermissions() } }, match())
         smsButton = Button(this).apply { text = "منح صلاحية إرسال SMS"; setOnClickListener { requestPermissions(arrayOf(Manifest.permission.SEND_SMS), 101) } }
-        root.addView(smsButton, match())
+        adminPanel.addView(smsButton, match())
         notificationButton = Button(this).apply { text = "فتح إعداد إشعارات التطبيقات"; setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
-        root.addView(notificationButton, match())
+        adminPanel.addView(notificationButton, match())
         whatsappAccessibilityStatus = text("WhatsApp Business: الخدمة غير مفعلة", 14f)
-        root.addView(whatsappAccessibilityStatus)
-        root.addView(Button(this).apply {
+        adminPanel.addView(whatsappAccessibilityStatus)
+        adminPanel.addView(Button(this).apply {
             text = "فتح إعداد Accessibility لـ WhatsApp Business"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }, match())
-        root.addView(Button(this).apply { text = "إعادة الاتصال"; setOnClickListener { bootstrap() } }, match())
-        root.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.requestSync(this@MainActivity, 0L); sync.text = "المزامنة: طُلب تشغيلها عبر النظام المركزي" } }, match())
+        adminPanel.addView(Button(this).apply { text = "إعادة الاتصال"; setOnClickListener { bootstrap() } }, match())
+        adminPanel.addView(Button(this).apply { text = "مزامنة الآن"; setOnClickListener { AndroidSyncJobService.requestSync(this@MainActivity, 0L); sync.text = "المزامنة: طُلب تشغيلها عبر النظام المركزي" } }, match())
         commandsStatus = text("الأوامر: بانتظار الربط")
-        root.addView(commandsStatus)
-        root.addView(Button(this).apply { text = "فحص أوامر الهاتف الآن"; setOnClickListener { AndroidSyncJobService.requestSync(this@MainActivity, 0L); commandsStatus.text = "الأوامر: طُلب فحصها عبر بروتوكول الخادم" } }, match())
-        status = text("الحالة: جاري البحث عن الخادم والاتصال التلقائي…", 14f)
-        root.addView(status)
+        adminPanel.addView(commandsStatus)
+        adminPanel.addView(Button(this).apply { text = "فحص أوامر الهاتف الآن"; setOnClickListener { AndroidSyncJobService.requestSync(this@MainActivity, 0L); commandsStatus.text = "الأوامر: طُلب فحصها عبر بروتوكول الخادم" } }, match())
+        adminPanel.addView(Button(this).apply { text = "إغلاق الإعدادات"; setOnClickListener { closeAdminSettings() } }, match())
+        root.addView(adminPanel)
         refreshPermissions()
         return ScrollView(this).apply { addView(root) }
+    }
+
+    private fun openAdminSettings() {
+        if (adminPanel.visibility == android.view.View.VISIBLE) {
+            closeAdminSettings()
+            return
+        }
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        val username = android.widget.EditText(this).apply { hint = "اسم المستخدم"; setSingleLine(); setText(LocalSettingsPassword.USERNAME) }
+        val password = android.widget.EditText(this).apply {
+            hint = "كلمة المرور"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine()
+        }
+        form.addView(username, match())
+        form.addView(password, match())
+        AlertDialog.Builder(this)
+            .setTitle("دخول إعدادات الإدارة")
+            .setMessage("بيانات التهيئة الافتراضية: admin / admin. سيُطلب منك تغيير كلمة المرور فورًا في أول دخول.")
+            .setView(form)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("دخول", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val localPassword = LocalSettingsPassword(prefs)
+                        val accepted = localPassword.verify(username.text.toString(), password.text.toString().toCharArray())
+                        password.text.clear()
+                        if (accepted) {
+                            dialog.dismiss()
+                            if (localPassword.needsPasswordChange()) showChangePasswordDialog(force = true)
+                            else {
+                                adminPanel.visibility = android.view.View.VISIBLE
+                                settingsButton.text = "×"
+                            }
+                        } else password.error = "اسم المستخدم أو كلمة المرور غير صحيحة"
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun closeAdminSettings() {
+        adminPanel.visibility = android.view.View.GONE
+        settingsButton.text = "⚙"
+    }
+
+    private fun showChangePasswordDialog(force: Boolean = false) {
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        fun passwordField(hintText: String) = android.widget.EditText(this).apply {
+            hint = hintText
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine()
+        }
+        val current = passwordField("كلمة المرور الحالية")
+        val next = passwordField("كلمة المرور الجديدة (8 أحرف على الأقل)")
+        val confirm = passwordField("تأكيد كلمة المرور الجديدة")
+        form.addView(current, match())
+        form.addView(next, match())
+        form.addView(confirm, match())
+        val builder = AlertDialog.Builder(this)
+            .setTitle(if (force) "تغيير كلمة المرور الأولية" else "تغيير كلمة المرور")
+            .setMessage(if (force) "لأمان التطبيق، غيّر كلمة المرور الافتراضية قبل استخدام أدوات الإدارة." else null)
+            .setView(form)
+            .setPositiveButton("حفظ", null)
+        if (!force) builder.setNegativeButton("إلغاء", null)
+        val dialog = builder.create().apply { setCancelable(!force); setCanceledOnTouchOutside(!force) }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val oldPassword = current.text.toString().toCharArray()
+                val newPassword = next.text.toString().toCharArray()
+                val confirmation = confirm.text.toString()
+                val result = when {
+                    newPassword.concatToString() != confirmation -> "كلمتا المرور الجديدتان غير متطابقتين"
+                    newPassword.size < LocalSettingsPassword.MIN_PASSWORD_LENGTH -> "استخدم 8 أحرف على الأقل"
+                    !LocalSettingsPassword(prefs).change(oldPassword, newPassword) -> "كلمة المرور الحالية غير صحيحة"
+                    else -> null
+                }
+                oldPassword.fill('\u0000')
+                newPassword.fill('\u0000')
+                current.text.clear(); next.text.clear(); confirm.text.clear()
+                if (result == null) {
+                    dialog.dismiss()
+                    android.widget.Toast.makeText(this, "تم تغيير كلمة المرور وحفظها محليًا", android.widget.Toast.LENGTH_LONG).show()
+                    if (force) {
+                        adminPanel.visibility = android.view.View.VISIBLE
+                        settingsButton.text = "×"
+                    }
+                }
+                else confirm.error = result
+            }
+        }
+        dialog.show()
     }
 
     private fun match() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 }
