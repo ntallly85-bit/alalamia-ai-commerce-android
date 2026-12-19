@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var sync: TextView
     private lateinit var pairingPanel: LinearLayout
     private lateinit var pairingCode: android.widget.EditText
+    private lateinit var endpointInput: android.widget.EditText
     private val prefs by lazy { getSharedPreferences(AndroidSyncJobService.PREFS, MODE_PRIVATE) }
     private val retryHandler = Handler(Looper.getMainLooper())
     private val retryTask = Runnable { bootstrap() }
@@ -74,6 +75,21 @@ class MainActivity : Activity() {
         pairingPanel.addView(Button(this).apply { text = "ربط الجهاز بالكود"; setOnClickListener { submitPairing() } }, match())
         pairingPanel.visibility = android.view.View.GONE
         root.addView(pairingPanel)
+        endpointInput = android.widget.EditText(this).apply {
+            hint = "عنوان الخادم يدويًا (مثال: http://192.168.1.50:4711)"
+            setSingleLine()
+            setText(prefs.getString(ZeroTouchProvisioner.KEY_MANUAL_ENDPOINT, "") ?: "")
+        }
+        root.addView(endpointInput, match())
+        root.addView(Button(this).apply {
+            text = "حفظ عنوان الخادم وإعادة الاتصال"
+            setOnClickListener {
+                val value = endpointInput.text.toString().trim().trimEnd('/')
+                if (value.isBlank()) prefs.edit().remove(ZeroTouchProvisioner.KEY_MANUAL_ENDPOINT).apply()
+                else prefs.edit().putString(ZeroTouchProvisioner.KEY_MANUAL_ENDPOINT, value).apply()
+                bootstrap()
+            }
+        }, match())
         root.addView(Button(this).apply { text = "منح أذونات قراءة البيانات"; setOnClickListener { requestDataPermissions() } }, match())
         smsButton = Button(this).apply { text = "منح صلاحية إرسال SMS"; setOnClickListener { requestPermissions(arrayOf(Manifest.permission.SEND_SMS), 101) } }
         root.addView(smsButton, match())

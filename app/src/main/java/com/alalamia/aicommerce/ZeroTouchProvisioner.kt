@@ -133,11 +133,12 @@ class ZeroTouchProvisioner(private val context: Context) {
 
     fun currentToken(): String? = store.readSlot("session_token")
 
-    /** Ordered candidates: last working address, LAN discovery, configured gateway, build default. */
+    /** Ordered candidates: manual address, last working address, LAN discovery, gateway, build default. */
     fun endpointCandidates(): List<String> {
         val candidates = mutableListOf<String>()
+        preferences.getString(KEY_MANUAL_ENDPOINT, null)?.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
         preferences.getString(AndroidSyncJobService.KEY_ENDPOINT, null)?.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
-        val discovered = runCatching { ServerDiscovery().discover() }.getOrNull()
+        val discovered = runCatching { ServerDiscovery(context).discover() }.getOrNull()
         discovered?.baseUrls?.forEach { candidates.add(it) }
         discovered?.externalBaseUrl?.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
         BuildConfig.BACKEND_EXTERNAL_URL.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
@@ -154,6 +155,7 @@ class ZeroTouchProvisioner(private val context: Context) {
     private fun osVersion(): String = Build.VERSION.RELEASE ?: "unknown"
 
     companion object {
+        const val KEY_MANUAL_ENDPOINT = "manual_backend_endpoint"
         const val CONFLICT_CODE = "DEVICE_ID_CONFLICT"
         const val REFRESH_PREFIX = "ALALAMIA-REFRESH-V1"
     }
