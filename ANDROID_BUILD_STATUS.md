@@ -9,12 +9,19 @@
 - `AndroidSyncJobService` يرفع البيانات عبر `JobScheduler` بدفعات 200 عنصر لكل نوع، لأن Backend يرفض أي نوع يتجاوز 500 عنصر أو طلبًا يتجاوز 1MB. الرفع idempotent حسب معرّف المصدر.
 - `CommandRunner` يحتفظ بنتائج الأوامر التي تعذر إرسالها بسبب انقطاع الاتصال في `CredentialStore` المشفر، ويعيد إرسالها في دورة الاتصال التالية. يُمسح هذا الطابور عند تبدل هوية الجهاز حتى لا تختلط نتائج جهاز قديم بالجهاز الجديد.
 
+## إصلاح تكامل الاتصال — 2026-12-19
+
+- شاشة الاقتران تستخدم نفس قائمة مرشحي الاتصال: العنوان اليدوي المحفوظ (إن وُجد)، آخر عنوان نجح، عناوين LAN المكتشفة، بوابة HTTPS، ثم عنوان البناء؛ وتنتقل إلى المرشح التالي إذا لم يستجب فحص الصحة.
+- لا يُحفظ «آخر عنوان ناجح» قبل نجاح التسجيل أو انتظار الاعتماد؛ يمنع ذلك تثبيت عنوان لخادم يرد على `/health` لكنه ليس Backend الجهاز.
+- أضيفت اختبارات لترتيب مرشحي التسجيل والاقتران محليًا/خارجيًا. `git diff --check` ناجح.
+- محاولة `./gradlew testDebugUnitTest --no-daemon` توقفت قبل ترجمة Android بسبب غياب Android SDK (`ANDROID_HOME` غير مضبوط، ولا يوجد `local.properties`). لم يُختبر APK على هاتف فعلي.
+
 ## بناء APK
 
 Gradle Wrapper مضمّن في المستودع (Gradle 8.10.2)، فلا حاجة لتثبيت Gradle:
 
 ```
-./gradlew assembleDebug -PbackendBaseUrl=http://<WINDOWS_LAN_IP>:4711
+./gradlew assembleDebug -PbackendBaseUrl=http://<WINDOWS_LAN_IP>:4711 -PbackendExternalUrl=https://<WINDOWS_TAILNET_HOST>.ts.net
 ```
 
 - استبدل `<WINDOWS_LAN_IP>` بعنوان جهاز Windows على الشبكة (مثال `http://192.168.1.50:4711`). لا تستخدم `127.0.0.1` لأنه يشير إلى الهاتف نفسه.
@@ -27,7 +34,8 @@ Gradle Wrapper مضمّن في المستودع (Gradle 8.10.2)، فلا حاج�
 `.github/workflows/android-build.yml` يبني APK debug عند push إلى `develop`/`main` وعند Pull Request، ويدعم التشغيل اليدوي (`workflow_dispatch`) مع إدخال عنوان Backend. يثبّت JDK 17 وAndroid SDK 35، ويقبل التراخيص، ويرفع `app-debug.apk` كـ artifact لمدة 14 يومًا.
 
 - العنوان الافتراضي في CI: `http://127.0.0.1:4711`، ويُضبط عبر متغيّر المستودع `BACKEND_BASE_URL` أو إدخال التشغيل اليدوي.
-- شُغِّل الـ workflow على GitHub بنجاح عبر `workflow_dispatch` (run `49436817424`)، وأنتج artifact باسم `app-debug-apk` بحجم 857,697 بايت.
+- يدعم `workflow_dispatch` إدخالَي `backend_base_url` و`backend_external_url`؛ املأ الثاني بعنوان HTTPS/Tailscale Serve عند بناء نسخة تعمل من خارج LAN.
+- شُغِّل الـ workflow سابقًا بنجاح (run `49436817424`)، وأنتج artifact باسم `app-debug-apk` بحجم 857,697 بايت.
 
 ## المتحقق
 
@@ -35,7 +43,7 @@ Gradle Wrapper مضمّن في المستودع (Gradle 8.10.2)، فلا حاج�
 - محاكاة رفع كاملة: 300 جهة اتصال و1200 رسالة و400 مكالمة وصلت للوحة، وإعادة الرفع لم تُنشئ تكرارات، والبحث يعمل.
 - بناء APK debug ناجح عبر الـ wrapper (JDK 17، SDK 35، AGP 8.7.3): الحزمة `com.alalamia.aicommerce` 0.1.0 بحجم 824KB، وتضمّنت أذونات جهات الاتصال وSMS وسجل المكالمات والإشعارات وعنوان Backend الممرَّر.
 - `git diff --check` ناجح في المستودعين.
-- فحص Desktop الحالي: 221 اختبارًا، 220 ناجحًا، 1 متخطٍ اختياري، و0 فاشل.
+- فحص Desktop الكامل الحالي: `npm test` — 564 ناجحًا، 0 فاشلًا، 0 متخطى.
 - آخر محاولة بناء محلية في بيئة Sandbox توقفت قبل الترجمة بسبب غياب Android SDK (`ANDROID_HOME`/`ANDROID_SDK_ROOT` غير معرفين). لم يُنشأ `local.properties` ولم تتم إضافة بيئة بناء ضخمة للمستودع.
 - تحقق 2026-12-14: ثُبّت JDK 21 وAndroid SDK 35 خارج المستودع (`/tmp/android-sdk`)، ثم نجح `./gradlew test --no-daemon` ونتجت 84 نتيجة اختبار (debug + release، 0 فشل). لم تُضف بيئة البناء إلى Git.
 

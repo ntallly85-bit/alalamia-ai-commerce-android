@@ -163,33 +163,43 @@ class MainActivity : Activity() {
         }
         status.text = "الحالة: جاري ربط الجهاز بالكود…"
         Thread {
-            runCatching {
-                val manager = ConnectionManager()
-                val endpoint = manager.endpoint()
-                check(manager.checkHealth(endpoint)) { "فشل فحص Health على ${BackendConfig.baseUrl}${BackendConfig.healthPath}" }
-                val client = DeviceApiClient(manager)
-                val response = client.pair(endpoint, deviceUuid(), code)
-                val data = response.optJSONObject("data") ?: response
-                val credential = data.optString("credential")
-                check(credential.isNotBlank()) { "لم يُصدر Backend اعتمادًا" }
-                CredentialStore(this).saveSlot("device_credential", credential)
-                val auth = client.authenticate(endpoint, deviceUuid(), credential)
-                val authData = auth.optJSONObject("data") ?: auth
-                val token = authData.optString("token").ifBlank { authData.optString("sessionToken") }
-                check(token.isNotBlank()) { "Backend لم يُصدر جلسة جهاز" }
-                CredentialStore(this).saveSlot("session_token", token)
-                prefs.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, endpoint.baseUrl).apply()
-                AndroidSyncJobService.requestSync(this, 0L)
-                runOnUiThread {
-                    pairingPanel.visibility = android.view.View.GONE
-                    pairingCode.setText("")
-                    status.text = "الحالة: تم ربط الجهاز ومصادقته بنجاح"
-                    sync.text = "المزامنة: بدأت بعد نجاح الربط"
-                }
-            }.onFailure { error ->
+            runCatching { pairOnAvailableBackend(code) }.onFailure { error ->
                 runOnUiThread { status.text = "الحالة: ${error.message ?: "فشل الربط بالكود"}" }
             }
         }.start()
+    }
+
+    private fun pairOnAvailableBackend(code: String) {
+        var lastHealthError: Throwable? = null
+        for (baseUrl in ZeroTouchProvisioner(this).endpointCandidates()) {
+            val manager = runCatching { ConnectionManager(baseUrl) }.getOrNull() ?: continue
+            val endpoint = runCatching { manager.endpoint() }.getOrNull() ?: continue
+            if (!manager.checkHealth(endpoint)) {
+                lastHealthError = IllegalStateException("لا يستجيب الخادم على ${endpoint.baseUrl}")
+                continue
+            }
+            val client = DeviceApiClient(manager)
+            val response = client.pair(endpoint, deviceUuid(), code)
+            val data = response.optJSONObject("data") ?: response
+            val credential = data.optString("credential")
+            check(credential.isNotBlank()) { "لم يُصدر Backend اعتمادًا" }
+            CredentialStore(this).saveSlot("device_credential", credential)
+            val auth = client.authenticate(endpoint, deviceUuid(), credential)
+            val authData = auth.optJSONObject("data") ?: auth
+            val token = authData.optString("token").ifBlank { authData.optString("sessionToken") }
+            check(token.isNotBlank()) { "Backend لم يُصدر جلسة جهاز" }
+            CredentialStore(this).saveSlot("session_token", token)
+            prefs.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, endpoint.baseUrl).apply()
+            AndroidSyncJobService.requestSync(this, 0L)
+            runOnUiThread {
+                pairingPanel.visibility = android.view.View.GONE
+                pairingCode.setText("")
+                status.text = "الحالة: تم ربط الجهاز ومصادقته بنجاح"
+                sync.text = "المزامنة: بدأت بعد نجاح الربط"
+            }
+            return
+        }
+        throw lastHealthError ?: IllegalStateException("لم يُحدد عنوان Backend. اربط الهاتف بالشبكة المحلية أو وفّر عنوان HTTPS آمنًا.")
     }
 
     private fun requestDataPermissions() {

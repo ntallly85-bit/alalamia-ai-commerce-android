@@ -28,11 +28,14 @@ class ZeroTouchProvisioner(private val context: Context) {
                 errors.add("${endpoint.baseUrl}: لا استجابة")
                 continue
             }
-            preferences.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, endpoint.baseUrl).apply()
-            return runCatching { establish(manager, endpoint) }.getOrElse { error ->
+            val result = runCatching { establish(manager, endpoint) }.getOrElse { error ->
                 errors.add("${endpoint.baseUrl}: ${error.message ?: "فشل الاتصال"}")
                 Result.Offline(error.message ?: "فشل الاتصال بالخادم")
             }
+            if (result is Result.Connected || result is Result.PendingApproval) {
+                preferences.edit().putString(AndroidSyncJobService.KEY_ENDPOINT, endpoint.baseUrl).apply()
+            }
+            return result
         }
         return Result.Offline(errors.firstOrNull() ?: "لم يُعثر على خادم Alalamia على الشبكة")
     }
@@ -135,15 +138,18 @@ class ZeroTouchProvisioner(private val context: Context) {
 
     /** Ordered candidates: manual address, last working address, LAN discovery, gateway, build default. */
     fun endpointCandidates(): List<String> {
-        val candidates = mutableListOf<String>()
-        preferences.getString(KEY_MANUAL_ENDPOINT, null)?.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
-        preferences.getString(AndroidSyncJobService.KEY_ENDPOINT, null)?.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
         val discovered = runCatching { ServerDiscovery(context).discover() }.getOrNull()
-        discovered?.baseUrls?.forEach { candidates.add(it) }
-        discovered?.externalBaseUrl?.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
-        BuildConfig.BACKEND_EXTERNAL_URL.takeIf { it.isNotBlank() }?.let { candidates.add(it) }
-        candidates.add(BackendConfig.baseUrl)
-        return candidates.distinct()
+        val external = listOfNotNull(
+            discovered?.externalBaseUrl,
+            BuildConfig.BACKEND_EXTERNAL_URL.takeIf { it.isNotBlank() }
+        )
+        return BackendEndpointSelection.candidates(
+            manual = preferences.getString(KEY_MANUAL_ENDPOINT, null),
+            lastSuccessful = preferences.getString(AndroidSyncJobService.KEY_ENDPOINT, null),
+            discovered = discovered?.baseUrls.orEmpty(),
+            external = external,
+            fallback = BackendConfig.baseUrl
+        )
     }
 
     private fun deviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android" }
