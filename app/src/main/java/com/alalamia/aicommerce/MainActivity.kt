@@ -70,16 +70,15 @@ class MainActivity : Activity() {
         }
         heading.addView(settingsButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(heading)
-        root.addView(text("مزامنة الهاتف الآمنة", 16f))
-        connection = text("الاتصال: جاري فحص Backend…")
+        connection = text("الحالة: جاري الاتصال بلوحة المنصة…", 20f).apply { gravity = android.view.Gravity.CENTER }
         sync = text("المزامنة: لم تبدأ بعد")
         status = text("الحالة: جاري البحث عن الخادم والاتصال التلقائي…", 14f)
         root.addView(connection)
-        root.addView(sync)
-        root.addView(status)
 
         adminPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
         adminPanel.addView(text("إعدادات وإدارة تطبيق العمليات", 19f))
+        adminPanel.addView(status)
+        adminPanel.addView(sync)
         adminPanel.addView(Button(this).apply { text = "تغيير كلمة مرور الإعدادات"; setOnClickListener { showChangePasswordDialog() } }, match())
         pairingPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         pairingPanel.addView(text("بعد اعتماد المدير من لوحة التحكم، أدخل كود الاقتران هنا لإتمام الربط:", 14f))
@@ -241,21 +240,21 @@ class MainActivity : Activity() {
         when (result) {
             is ZeroTouchProvisioner.Result.Connected -> {
                 retryHandler.removeCallbacks(retryTask)
-                connection.text = "الاتصال: متصل\nالعنوان: ${result.endpoint.baseUrl}"
-                status.text = "الحالة: الجهاز متصل ومصادق تلقائيًا"
+                connection.text = "الحالة: متصل بلوحة المنصة"
+                status.text = "الجهاز متصل ومصادق تلقائيًا عبر ${result.endpoint.baseUrl}"
                 sync.text = "المزامنة: بدأت تلقائيًا"
                 pairingPanel.visibility = android.view.View.GONE
                 AndroidSyncJobService.requestSync(this, 0L)
             }
             is ZeroTouchProvisioner.Result.PendingApproval -> {
-                connection.text = "الاتصال: متصل\nالعنوان: ${result.endpoint.baseUrl}"
-                status.text = "الحالة: بانتظار اعتماد المدير (${result.reason})"
+                connection.text = "الحالة: متصل؛ بانتظار اعتماد الجهاز"
+                status.text = "العنوان: ${result.endpoint.baseUrl}\nسبب الانتظار: ${result.reason}"
                 sync.text = "المزامنة: متوقفة حتى اعتماد المدير"
                 pairingPanel.visibility = android.view.View.VISIBLE
                 retryHandler.postDelayed(retryTask, PENDING_RETRY_MS)
             }
             is ZeroTouchProvisioner.Result.Offline -> {
-                connection.text = "الاتصال: غير متصل"
+                connection.text = "الحالة: غير متصل بلوحة المنصة"
                 status.text = "الحالة: ${result.message}"
                 sync.text = "المزامنة: ستُعاد المحاولة تلقائيًا"
                 retryHandler.postDelayed(retryTask, OFFLINE_RETRY_MS)

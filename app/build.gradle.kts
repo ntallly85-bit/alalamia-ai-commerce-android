@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val backendBaseUrl = providers.gradleProperty("backendBaseUrl").orElse("http://127.0.0.1:4711").get()
+val backendBaseUrl = providers.gradleProperty("backendBaseUrl").orElse("").get()
 val backendExternalUrl = providers.gradleProperty("backendExternalUrl").orElse("").get()
 val appVersionCode = providers.gradleProperty("versionCode").orElse("1").get().toInt()
 // A stable signing key keeps ANDROID_ID, device rows and Keystore keys stable across builds.
@@ -11,8 +11,8 @@ val appVersionCode = providers.gradleProperty("versionCode").orElse("1").get().t
 val stableKeystore = rootProject.file("release.keystore")
 val hasStableKeystore = stableKeystore.exists() && !System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrBlank()
 val buildingRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
-if (buildingRelease && !backendBaseUrl.startsWith("https://")) {
-    error("Release builds require an HTTPS backendBaseUrl; HTTP is allowed only for Debug/LAN builds")
+if (buildingRelease && !backendBaseUrl.startsWith("https://") && !backendExternalUrl.startsWith("https://")) {
+    error("Release builds require a configured HTTPS backendBaseUrl or backendExternalUrl; HTTP is allowed only for Debug/LAN builds")
 }
 if (backendExternalUrl.isNotBlank() && !backendExternalUrl.startsWith("https://")) {
     error("backendExternalUrl must use HTTPS when configured")
