@@ -56,22 +56,51 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Restore stable signing keystore
+        if: always()
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+            echo "Stable signing keystore restored (builds will keep the same signing key)."
+            echo "STABLE_SIGNING=yes" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64/ANDROID_KEYSTORE_PASSWORD secrets are missing; this build is signed with a throwaway debug key and Android will treat the phone as a new device."
+          fi
+
       - name: Release security guard
         run: |
           chmod +x scripts/release-security-check.sh
           scripts/release-security-check.sh
 
       - name: Test and build debug APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest lintDebug assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest lintDebug assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" -PversionCode="${{ github.run_number }}" --no-daemon --stacktrace
 
       - name: Build release security artifact
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           ./gradlew assembleRelease \
             -PbackendBaseUrl="${BACKEND_EXTERNAL_URL:-https://127.0.0.1:4711}" \
             -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" \
+            -PversionCode="${{ github.run_number }}" \
             --no-daemon --stacktrace
+
+      - name: Remove signing keystore
+        if: always()
+        run: rm -f release.keystore
 
       - name: Create APK evidence
         if: always()
@@ -82,7 +111,8 @@ jobs:
             echo "commit=$(git rev-parse HEAD)"
             echo "backend_base_url=$BACKEND_BASE_URL"
             echo "backend_external_url=${BACKEND_EXTERNAL_URL:-none}"
-            echo "release_signing=unsigned-unless-configured"
+            if [ -f release.keystore ]; then echo "release_signing=stable-keystore"; else echo "release_signing=throwaway-debug-key"; fi
+            echo "version_code=${{ github.run_number }}"
             echo "device_tests=not-run-no-android-device-or-emulator"
           } > build-evidence/build-metadata.txt
 

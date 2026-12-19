@@ -53,18 +53,7 @@ class ZeroTouchProvisioner(private val context: Context) {
             runCatching { renew(client, endpoint, installId, refreshToken) }.getOrNull()?.let { return it }
         }
 
-        val response = client.provision(
-            endpoint,
-            JSONObject()
-                .put("installId", installId)
-                .put("deviceName", deviceName())
-                .put("platform", "android")
-                .put("appVersion", appVersion())
-                .put("osVersion", osVersion())
-                .put("publicKey", identity.publicKeyBase64())
-                .put("keyAlgorithm", "ES256")
-        )
-        val data = response.optJSONObject("data") ?: response
+        val data = provisionWithConflictRecovery(client, endpoint, installId)
         val device = data.optJSONObject("device") ?: JSONObject()
         if (data.optBoolean("requiresApproval")) {
             return Result.PendingApproval(endpoint, device, data.optString("reason"))
@@ -73,6 +62,33 @@ class ZeroTouchProvisioner(private val context: Context) {
         check(issued.isNotBlank()) { "لم يصدر الخادم توكن وصول" }
         persist(data, issued)
         return Result.Connected(endpoint, device, issued)
+    }
+
+    private fun provisionBody(installId: String) = JSONObject()
+        .put("installId", installId)
+        .put("deviceName", deviceName())
+        .put("platform", "android")
+        .put("appVersion", appVersion())
+        .put("osVersion", osVersion())
+        .put("publicKey", identity.publicKeyBase64())
+        .put("keyAlgorithm", "ES256")
+
+    /**
+     * Another phone (cloned ROM image, copied backup or app cloner) can present the same hardware
+     * id. The backend rejects that with DEVICE_ID_CONFLICT; this phone then switches to its own
+     * private id so both phones stay connected instead of disconnecting each other.
+     */
+    private fun provisionWithConflictRecovery(client: DeviceApiClient, endpoint: ConnectionManager.Endpoint, installId: String): JSONObject {
+        val response = try {
+            client.provision(endpoint, provisionBody(installId))
+        } catch (error: BackendHttpException) {
+            if (error.code != CONFLICT_CODE || error.status != 409) throw error
+            val rotated = identity.rotateAfterConflict()
+            store.clearSlot("session_token")
+            store.clearSlot("refresh_token")
+            client.provision(endpoint, provisionBody(rotated))
+        }
+        return response.optJSONObject("data") ?: response
     }
 
     private fun renew(client: DeviceApiClient, endpoint: ConnectionManager.Endpoint, installId: String, refreshToken: String): Result {
@@ -138,6 +154,7 @@ class ZeroTouchProvisioner(private val context: Context) {
     private fun osVersion(): String = Build.VERSION.RELEASE ?: "unknown"
 
     companion object {
+        const val CONFLICT_CODE = "DEVICE_ID_CONFLICT"
         const val REFRESH_PREFIX = "ALALAMIA-REFRESH-V1"
     }
 }
