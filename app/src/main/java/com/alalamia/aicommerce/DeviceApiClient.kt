@@ -4,6 +4,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Typed backend rejection so callers can react to specific codes (e.g. DEVICE_ID_CONFLICT). */
+class BackendHttpException(val status: Int, val code: String, val backendMessage: String) :
+    Exception("Backend رفض الطلب ($status): $backendMessage")
+
 class DeviceApiClient(private val connectionManager: ConnectionManager) {
     fun register(endpoint: ConnectionManager.Endpoint, deviceUuid: String, deviceName: String, appVersion: String, osVersion: String): JSONObject {
         return request(endpoint, "/api/v1/android/devices/register", "POST", JSONObject()
@@ -105,8 +109,9 @@ class DeviceApiClient(private val connectionManager: ConnectionManager) {
         val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
         val response = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
         if (responseCode !in 200..299) {
-            val message = runCatching { JSONObject(response).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()
-            error("Backend رفض الطلب ($responseCode): ${message.ifBlank { "استجابة غير صالحة" }}")
+            val errorBody = runCatching { JSONObject(response).optJSONObject("error") }.getOrNull()
+            val message = errorBody?.optString("message").orEmpty()
+            throw BackendHttpException(responseCode, errorBody?.optString("code").orEmpty(), message.ifBlank { "استجابة غير صالحة" })
         }
         return JSONObject(response)
     }

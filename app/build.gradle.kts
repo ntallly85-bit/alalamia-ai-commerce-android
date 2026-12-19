@@ -5,6 +5,11 @@ plugins {
 
 val backendBaseUrl = providers.gradleProperty("backendBaseUrl").orElse("http://127.0.0.1:4711").get()
 val backendExternalUrl = providers.gradleProperty("backendExternalUrl").orElse("").get()
+val appVersionCode = providers.gradleProperty("versionCode").orElse("1").get().toInt()
+// A stable signing key keeps ANDROID_ID, device rows and Keystore keys stable across builds.
+// CI restores release.keystore from the ANDROID_KEYSTORE_BASE64 secret before building.
+val stableKeystore = rootProject.file("release.keystore")
+val hasStableKeystore = stableKeystore.exists() && !System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrBlank()
 val buildingRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 if (buildingRelease && !backendBaseUrl.startsWith("https://")) {
     error("Release builds require an HTTPS backendBaseUrl; HTTP is allowed only for Debug/LAN builds")
@@ -22,15 +27,30 @@ android {
         applicationId = "com.alalamia.aicommerce"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = appVersionCode
         versionName = "0.1.0"
         buildConfigField("String", "BACKEND_BASE_URL", "\"${backendBaseUrl.replace("\"", "\\\"")}\"")
         buildConfigField("String", "BACKEND_EXTERNAL_URL", "\"${backendExternalUrl.replace("\"", "\\\"")}\"")
         buildConfigField("String", "BACKEND_HEALTH_PATH", "\"/health\"")
     }
 
+    signingConfigs {
+        create("stable") {
+            if (hasStableKeystore) {
+                storeFile = stableKeystore
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "alalamia"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasStableKeystore) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
+            if (hasStableKeystore) signingConfig = signingConfigs.getByName("stable")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
