@@ -6,6 +6,7 @@ plugins {
 val backendBaseUrl = providers.gradleProperty("backendBaseUrl").orElse("").get()
 val backendExternalUrl = providers.gradleProperty("backendExternalUrl").orElse("").get()
 val appVersionCode = providers.gradleProperty("versionCode").orElse("1").get().toInt()
+val appVersionName = providers.gradleProperty("versionName").orElse("0.1.0").get()
 // A stable signing key keeps ANDROID_ID, device rows and Keystore keys stable across builds.
 // CI restores release.keystore from the ANDROID_KEYSTORE_BASE64 secret before building.
 val stableKeystore = rootProject.file("release.keystore")
@@ -28,7 +29,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = appVersionCode
-        versionName = "0.1.0"
+        versionName = appVersionName
         buildConfigField("String", "BACKEND_BASE_URL", "\"${backendBaseUrl.replace("\"", "\\\"")}\"")
         buildConfigField("String", "BACKEND_EXTERNAL_URL", "\"${backendExternalUrl.replace("\"", "\\\"")}\"")
         buildConfigField("String", "BACKEND_HEALTH_PATH", "\"/health\"")

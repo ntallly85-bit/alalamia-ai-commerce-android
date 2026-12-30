@@ -14,6 +14,10 @@ on:
         description: Optional HTTPS gateway URL for outside-home access (leave empty for LAN-only)
         required: false
         default: ''
+      version_name:
+        description: Human version name baked into the APK (default 0.1.0)
+        required: false
+        default: '0.1.0'
 
 permissions:
   contents: read
@@ -83,8 +87,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          chmod +x gradlew
-          ./gradlew testDebugUnitTest lintDebug assembleDebug -PbackendBaseUrl="$BACKEND_BASE_URL" -PbackendExternalUrl="$BACKEND_EXTERNAL_URL" -PversionCode="${{ github.run_number }}" --no-daemon --stacktrace
+          chmod +x scripts/build-apk.sh gradlew
+          scripts/build-apk.sh \
+            --base-url "$BACKEND_BASE_URL" \
+            --external-url "$BACKEND_EXTERNAL_URL" \
+            --version-code "${{ github.run_number }}" \
+            --version-name "${{ github.event.inputs.version_name || '0.1.0' }}"
 
       - name: Build release security artifact
         env:
