@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
@@ -118,6 +119,7 @@ class CommandRunner(private val context: Context) {
         "device.status" -> deviceStatus()
         "device.open_app" -> openApp(params)
         "device.send_sms" -> sendSms(params)
+        "device.send_whatsapp" -> sendWhatsApp(params)
         else -> errorResult("UNSUPPORTED_CAPABILITY", "القدرة غير مدعومة على هذا الإصدار: $capability")
     }
 
@@ -222,6 +224,33 @@ class CommandRunner(private val context: Context) {
             errorResult("SMS_SEND_FAILED", error.message ?: "فشل إرسال SMS")
         } finally {
             runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    // واتساب التطبيق (من الهاتف) — يفتح المحادثة بالنص جاهزًا؛ ليس WhatsApp Business API.
+    private fun sendWhatsApp(params: JSONObject): JSONObject {
+        val to = params.optString("to").trim()
+        val text = params.optString("text").trim()
+        if (to.isBlank() || text.isBlank()) return errorResult("INVALID_INPUT", "الرقم والنص مطلوبان")
+        val digits = to.replace(Regex("[^0-9]"), "")
+        if (digits.length < 6) return errorResult("INVALID_INPUT", "رقم الهاتف غير صالح لإرسال واتساب")
+        val requested = params.optString("package").trim()
+        val target = listOf(requested, "com.whatsapp.w4b", "com.whatsapp")
+            .filter { it.isNotBlank() }
+            .firstOrNull { context.packageManager.getLaunchIntentForPackage(it) != null }
+            ?: return errorResult("APP_NOT_FOUND", "واتساب غير مثبت على الهاتف")
+        val uri = Uri.parse("https://wa.me/$digits?text=" + Uri.encode(text))
+        val intent = Intent(Intent.ACTION_VIEW, uri).setPackage(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching {
+            context.startActivity(intent)
+            ok(JSONObject()
+                .put("dispatched", true)
+                .put("opened", true)
+                .put("package", target)
+                .put("mode", "intent")
+                .put("requiresManualSend", true))
+        }.getOrElse {
+            errorResult("BACKGROUND_START_BLOCKED", "نظام Android منع فتح واتساب من الخلفية. افتح التطبيق مرة واحدة ثم أعد المحاولة. (${it.message})")
         }
     }
 
