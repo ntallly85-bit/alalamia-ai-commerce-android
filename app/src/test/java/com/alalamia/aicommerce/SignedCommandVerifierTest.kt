@@ -33,9 +33,14 @@ class SignedCommandVerifierTest {
             assertNull(SignedCommandVerifier.verify(item, secret, fixture.getInt("deviceId"), Instant.parse(item.getString("createdAt"))))
         }
     }
-    @Test fun acceptsAllThreeRegisteredCapabilitiesWithoutExecutingThem() {
-        for (capability in listOf("device.status", "device.open_app", "device.send_sms")) assertNull(code(envelope(capability)))
+    @Test fun acceptsAllRegisteredCapabilitiesWithoutExecutingThem() {
+        for (capability in listOf("device.status", "device.open_app", "device.send_sms", "device.send_whatsapp")) assertNull(code(envelope(capability)))
     }
+    @Test fun acceptsSignedWhatsAppCommand() {
+        val item = envelope("device.send_whatsapp", "{\"to\":\"+967777255617\",\"text\":\"مرحبًا\",\"mode\":\"intent\"}")
+        assertNull(code(item))
+    }
+    @Test fun rejectsUnknownCapability() { assertEquals("UNSUPPORTED_CAPABILITY", code(envelope("device.send_telegram"))) }
     @Test fun acceptsSignedUnicodeAndUsesCanonicalPayloadNotUnsignedCopy() {
         val item = envelope("device.send_sms", "{\"text\":\"مرحبًا ١٢٣\",\"to\":\"0501234567\"}")
         item.put("params", JSONObject().put("text", "different unsigned copy"))

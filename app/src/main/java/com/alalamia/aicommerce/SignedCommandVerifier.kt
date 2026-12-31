@@ -8,7 +8,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /** The same ALAMIA-CMD1 contract used by Desktop; no Android or execution dependencies. */
 internal object SignedCommandVerifier {
-    private val supported = setOf("device.status", "device.open_app", "device.send_sms")
+    private val supported = setOf("device.status", "device.open_app", "device.send_sms", "device.send_whatsapp")
 
     fun verify(item: JSONObject, secret: String, expectedDeviceId: Int, now: Instant = Instant.now()): Pair<String, String>? {
         if (!item.optString("id").matches(Regex("[A-Za-z0-9_-]{1,128}"))) return "INVALID_ID" to "معرّف الأمر غير صالح"
